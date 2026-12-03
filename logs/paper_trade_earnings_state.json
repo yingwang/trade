@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "last_rebalance": "2026-11-24T14:49:16.760695",
+  "last_rebalance": "2026-12-03T15:08:01.560803",
   "trade_history": [
     {
       "date": "2026-10-23T15:07:39.018820",
@@ -1070,6 +1070,143 @@
           "reject_reason": ""
         }
       ]
+    },
+    {
+      "date": "2026-12-03T15:08:01.560818",
+      "completed": true,
+      "outcome": "all orders filled",
+      "trades": [
+        {
+          "time": "2026-12-03T15:07:30.384452",
+          "symbol": "COHR",
+          "side": "sell",
+          "qty": 2.0,
+          "requested_qty": 2.0,
+          "status": "filled",
+          "price": 264.16,
+          "signal_price": 264.34,
+          "order_id": "1979800f-cae9-44a4-8cf8-5a1707535e1d",
+          "client_order_id": "qts-reba-cf9a958d62ada5fa7cf6dbf2",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:32.834630",
+          "symbol": "DELL",
+          "side": "sell",
+          "qty": 1.0,
+          "requested_qty": 1.0,
+          "status": "filled",
+          "price": 374.18,
+          "signal_price": 373.75,
+          "order_id": "37b99a35-720f-40fb-a9ad-74f51167ae1d",
+          "client_order_id": "qts-reba-db585bf84c602e7b0a836df8",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:36.374346",
+          "symbol": "DLTR",
+          "side": "sell",
+          "qty": 20.0,
+          "requested_qty": 20.0,
+          "status": "filled",
+          "price": 145.75,
+          "signal_price": 145.69,
+          "order_id": "5a49d333-11dd-4db2-8a01-a4b92aa9e66d",
+          "client_order_id": "qts-reba-ba4d2df087308cd6f759a4d0",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:38.734303",
+          "symbol": "LITE",
+          "side": "sell",
+          "qty": 1.0,
+          "requested_qty": 1.0,
+          "status": "filled",
+          "price": 618.73,
+          "signal_price": 619.38,
+          "order_id": "9bb223e5-620e-4e59-b39d-74fac2f69afb",
+          "client_order_id": "qts-reba-fdcb49c6d065755c6e5bce28",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:42.161754",
+          "symbol": "SJM",
+          "side": "sell",
+          "qty": 24.0,
+          "requested_qty": 24.0,
+          "status": "filled",
+          "price": 130.380417,
+          "signal_price": 130.47,
+          "order_id": "455f386f-26d4-4a89-a25a-0190e2c2e491",
+          "client_order_id": "qts-reba-76bff21072ec54017676e549",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:44.485283",
+          "symbol": "WDC",
+          "side": "sell",
+          "qty": 2.0,
+          "requested_qty": 2.0,
+          "status": "filled",
+          "price": 328.0,
+          "signal_price": 327.89,
+          "order_id": "e0618a4c-bd8d-4aa2-80b4-6c4bd0c9c883",
+          "client_order_id": "qts-reba-3a809122febbdb9fd9b548c5",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:50.103969",
+          "symbol": "CSCO",
+          "side": "buy",
+          "qty": 33.0,
+          "requested_qty": 33.0,
+          "status": "filled",
+          "price": 107.921213,
+          "signal_price": 107.93,
+          "order_id": "7125f4a1-70dc-4877-bf57-980ff7f0e939",
+          "client_order_id": "qts-reba-34ee7f26fbcb0d1819d0e578",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:53.470401",
+          "symbol": "DOW",
+          "side": "buy",
+          "qty": 18.0,
+          "requested_qty": 18.0,
+          "status": "filled",
+          "price": 28.98,
+          "signal_price": 29.0,
+          "order_id": "acb77bcb-e70b-419d-ab14-458e20d4f2cc",
+          "client_order_id": "qts-reba-9a0afa706bbf9520a56dec90",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:07:56.885429",
+          "symbol": "HPE",
+          "side": "buy",
+          "qty": 75.0,
+          "requested_qty": 75.0,
+          "status": "filled",
+          "price": 47.41,
+          "signal_price": 47.38,
+          "order_id": "72cc4467-ec38-4f33-bc85-fd9d920ecb6c",
+          "client_order_id": "qts-reba-8c01349aa3e599dc69c605d3",
+          "reject_reason": ""
+        },
+        {
+          "time": "2026-12-03T15:08:00.395213",
+          "symbol": "VLO",
+          "side": "buy",
+          "qty": 1.0,
+          "requested_qty": 1.0,
+          "status": "filled",
+          "price": 354.34,
+          "signal_price": 354.42,
+          "order_id": "73c28dba-3a98-4577-a5ff-f59df785109b",
+          "client_order_id": "qts-reba-69b2f8ca845a8f7ee948e74d",
+          "reject_reason": ""
+        }
+      ]
     }
   ],
   "equity_history_seeded_at": "2026-10-22T00:00:00",
@@ -1098,13 +1235,13 @@
     "2026-11-19": 82679.37,
     "2026-11-20": 77284.83,
     "2026-11-24": 79502.12,
-    "2026-11-25": 79294.9
+    "2026-11-25": 79294.9,
+    "2026-12-03": 89442.89
   },
   "peak_equity": 97105.27,
   "entry_prices": {
     "ALB": 93.2,
     "CIEN": 323.5,
-    "DLTR": 124.980333,
     "DOW": 32.18,
     "LITE": 778.49,
     "MPC": 459.45625,
@@ -1117,7 +1254,6 @@
     "GLW": 123.66,
     "INTC": 60.240624,
     "OKE": 92.97,
-    "SJM": 130.61,
     "VRT": 226.48,
     "CPT": 100.01,
     "ECHO": 101.25,
@@ -1126,12 +1262,13 @@
     "MU": 979.4375,
     "DDOG": 169.69,
     "DELL": 299.309,
-    "NTAP": 163.62
+    "NTAP": 163.62,
+    "CSCO": 107.921213,
+    "HPE": 47.41
   },
   "entry_dates": {
     "ALB": "2026-10-23",
     "CIEN": "2026-10-23",
-    "DLTR": "2026-10-23",
     "DOW": "2026-10-23",
     "LITE": "2026-10-23",
     "MPC": "2026-10-23",
@@ -1144,7 +1281,6 @@
     "GLW": "2026-11-02",
     "INTC": "2026-11-02",
     "OKE": "2026-11-02",
-    "SJM": "2026-11-02",
     "VRT": "2026-11-02",
     "CPT": "2026-11-09",
     "ECHO": "2026-11-09",
@@ -1153,36 +1289,40 @@
     "MU": "2026-11-24",
     "DDOG": "2026-11-24",
     "DELL": "2026-11-24",
-    "NTAP": "2026-11-24"
+    "NTAP": "2026-11-24",
+    "CSCO": "2026-12-03",
+    "HPE": "2026-12-03"
   },
   "daily_tracker": {
-    "trade_date": "2026-11-24",
-    "total_value_traded": 20435.64,
+    "trade_date": "2026-12-03",
+    "total_value_traded": 16214.490037,
     "total_realised_pnl": 0.0,
-    "orders_submitted": 9,
-    "orders_filled": 9,
+    "orders_submitted": 10,
+    "orders_filled": 10,
     "orders_rejected": 0,
     "processed_client_order_ids": [
-      "qts-reba-05ef8111c9bb8f18efd33afd",
-      "qts-reba-105ded9812a6561974d1f1b9",
-      "qts-reba-2c6d4d64ee027f99996eb360",
-      "qts-reba-568fab1bf72feb3fb72fdfa0",
-      "qts-reba-65c279b34dd3b7383ef6b599",
-      "qts-reba-8c1864c85454c51ab388ad2c",
-      "qts-reba-abb5745245dd406bbe4b764b",
-      "qts-reba-c5dc13552adcc8c7fd81261e",
-      "qts-reba-cb1f0fcf3082b1f5dd6a6400"
+      "qts-reba-34ee7f26fbcb0d1819d0e578",
+      "qts-reba-3a809122febbdb9fd9b548c5",
+      "qts-reba-69b2f8ca845a8f7ee948e74d",
+      "qts-reba-76bff21072ec54017676e549",
+      "qts-reba-8c01349aa3e599dc69c605d3",
+      "qts-reba-9a0afa706bbf9520a56dec90",
+      "qts-reba-ba4d2df087308cd6f759a4d0",
+      "qts-reba-cf9a958d62ada5fa7cf6dbf2",
+      "qts-reba-db585bf84c602e7b0a836df8",
+      "qts-reba-fdcb49c6d065755c6e5bce28"
     ],
     "processed_fill_values": {
-      "qts-reba-05ef8111c9bb8f18efd33afd": 920.46,
-      "qts-reba-105ded9812a6561974d1f1b9": 3054.42,
-      "qts-reba-2c6d4d64ee027f99996eb360": 3108.78,
-      "qts-reba-568fab1bf72feb3fb72fdfa0": 2993.09,
-      "qts-reba-65c279b34dd3b7383ef6b599": 409.42999999999995,
-      "qts-reba-8c1864c85454c51ab388ad2c": 3061.24,
-      "qts-reba-abb5745245dd406bbe4b764b": 354.6,
-      "qts-reba-c5dc13552adcc8c7fd81261e": 3477.6,
-      "qts-reba-cb1f0fcf3082b1f5dd6a6400": 3056.02
+      "qts-reba-34ee7f26fbcb0d1819d0e578": 3561.400029,
+      "qts-reba-3a809122febbdb9fd9b548c5": 656.0,
+      "qts-reba-69b2f8ca845a8f7ee948e74d": 354.34,
+      "qts-reba-76bff21072ec54017676e549": 3129.130008,
+      "qts-reba-8c01349aa3e599dc69c605d3": 3555.7499999999995,
+      "qts-reba-9a0afa706bbf9520a56dec90": 521.64,
+      "qts-reba-ba4d2df087308cd6f759a4d0": 2915.0,
+      "qts-reba-cf9a958d62ada5fa7cf6dbf2": 528.32,
+      "qts-reba-db585bf84c602e7b0a836df8": 374.18,
+      "qts-reba-fdcb49c6d065755c6e5bce28": 618.73
     }
   },
   "market_closed_attempts": {
