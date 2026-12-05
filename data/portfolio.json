@@ -1,0 +1,146 @@
+{
+  "updated_at": "2026-12-04 22:17 EST",
+  "regime": "high_vol",
+  "total_invested_pct": 80.0,
+  "cash_pct": 20.0,
+  "account_equity_basis": 129835.67,
+  "positions": [
+    {
+      "symbol": "TGT",
+      "weight_pct": 10.51,
+      "dollars": 13640.0,
+      "shares": 77,
+      "price": 176.84,
+      "score": 0.4909
+    },
+    {
+      "symbol": "MA",
+      "weight_pct": 8.48,
+      "dollars": 11017.0,
+      "shares": 16,
+      "price": 668.06,
+      "score": 1.5659
+    },
+    {
+      "symbol": "V",
+      "weight_pct": 8.24,
+      "dollars": 10697.0,
+      "shares": 24,
+      "price": 430.97,
+      "score": 1.5035
+    },
+    {
+      "symbol": "DE",
+      "weight_pct": 7.96,
+      "dollars": 10338.0,
+      "shares": 15,
+      "price": 670.16,
+      "score": 0.2766
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 7.82,
+      "dollars": 10147.0,
+      "shares": 37,
+      "price": 267.31,
+      "score": 1.4105
+    },
+    {
+      "symbol": "AMZN",
+      "weight_pct": 6.62,
+      "dollars": 8589.0,
+      "shares": 33,
+      "price": 254.52,
+      "score": -0.1709
+    },
+    {
+      "symbol": "LLY",
+      "weight_pct": 4.95,
+      "dollars": 6431.0,
+      "shares": 4,
+      "price": 1424.07,
+      "score": 1.1472
+    },
+    {
+      "symbol": "LMT",
+      "weight_pct": 3.91,
+      "dollars": 5077.0,
+      "shares": 8,
+      "price": 627.11,
+      "score": 0.9052
+    },
+    {
+      "symbol": "RTX",
+      "weight_pct": 3.37,
+      "dollars": 4375.0,
+      "shares": 21,
+      "price": 206.26,
+      "score": 0.3316
+    },
+    {
+      "symbol": "PANW",
+      "weight_pct": 3.29,
+      "dollars": 4268.0,
+      "shares": 9,
+      "price": 466.61,
+      "score": 1.0866
+    },
+    {
+      "symbol": "KO",
+      "weight_pct": 3.13,
+      "dollars": 4061.0,
+      "shares": 42,
+      "price": 95.72,
+      "score": 0.3496
+    },
+    {
+      "symbol": "SBUX",
+      "weight_pct": 2.29,
+      "dollars": 2972.0,
+      "shares": 27,
+      "price": 109.37,
+      "score": 0.921
+    },
+    {
+      "symbol": "AAPL",
+      "weight_pct": 2.0,
+      "dollars": 2602.0,
+      "shares": 7,
+      "price": 345.87,
+      "score": 0.8738
+    },
+    {
+      "symbol": "HD",
+      "weight_pct": 1.93,
+      "dollars": 2506.0,
+      "shares": 7,
+      "price": 356.79,
+      "score": 0.8616
+    },
+    {
+      "symbol": "APD",
+      "weight_pct": 1.84,
+      "dollars": 2383.0,
+      "shares": 7,
+      "price": 318.48,
+      "score": 0.7985
+    },
+    {
+      "symbol": "AMGN",
+      "weight_pct": 1.84,
+      "dollars": 2383.0,
+      "shares": 4,
+      "price": 485.35,
+      "score": 0.7934
+    },
+    {
+      "symbol": "MSFT",
+      "weight_pct": 1.84,
+      "dollars": 2383.0,
+      "shares": 5,
+      "price": 450.0,
+      "score": 0.7312
+    }
+  ],
+  "held_data_missing": []
+}

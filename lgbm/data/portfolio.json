@@ -1,0 +1,155 @@
+{
+  "updated_at": "2026-12-04 22:18 EST",
+  "regime": "high_vol",
+  "strategy": "LightGBM",
+  "total_invested_pct": 78.4,
+  "cash_pct": 21.6,
+  "account_equity_basis": 134338.4,
+  "positions": [
+    {
+      "symbol": "ZS",
+      "weight_pct": 8.29,
+      "dollars": 11131.0,
+      "shares": 37,
+      "price": 296.94,
+      "score": 0.8679
+    },
+    {
+      "symbol": "LLY",
+      "weight_pct": 7.85,
+      "dollars": 10548.0,
+      "shares": 7,
+      "price": 1424.07,
+      "score": 0.9526
+    },
+    {
+      "symbol": "UNH",
+      "weight_pct": 6.12,
+      "dollars": 8217.0,
+      "shares": 22,
+      "price": 362.16,
+      "score": 0.7805
+    },
+    {
+      "symbol": "META",
+      "weight_pct": 5.97,
+      "dollars": 8024.0,
+      "shares": 12,
+      "price": 625.7,
+      "score": 0.311
+    },
+    {
+      "symbol": "NET",
+      "weight_pct": 5.36,
+      "dollars": 7197.0,
+      "shares": 18,
+      "price": 384.01,
+      "score": 0.8833
+    },
+    {
+      "symbol": "MPWR",
+      "weight_pct": 4.92,
+      "dollars": 6608.0,
+      "shares": 4,
+      "price": 1339.74,
+      "score": 0.5205
+    },
+    {
+      "symbol": "TGT",
+      "weight_pct": 4.42,
+      "dollars": 5937.0,
+      "shares": 33,
+      "price": 176.84,
+      "score": 0.9403
+    },
+    {
+      "symbol": "GILD",
+      "weight_pct": 4.42,
+      "dollars": 5937.0,
+      "shares": 33,
+      "price": 174.92,
+      "score": 0.888
+    },
+    {
+      "symbol": "LMT",
+      "weight_pct": 4.42,
+      "dollars": 5937.0,
+      "shares": 9,
+      "price": 627.11,
+      "score": 0.9611
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 4.13,
+      "dollars": 5544.0,
+      "shares": 20,
+      "price": 267.31,
+      "score": 0.8892
+    },
+    {
+      "symbol": "ORCL",
+      "weight_pct": 3.94,
+      "dollars": 5291.0,
+      "shares": 54,
+      "price": 97.52,
+      "score": 0.8812
+    },
+    {
+      "symbol": "QCOM",
+      "weight_pct": 3.86,
+      "dollars": 5190.0,
+      "shares": 32,
+      "price": 161.97,
+      "score": 0.8866
+    },
+    {
+      "symbol": "DDOG",
+      "weight_pct": 3.2,
+      "dollars": 4300.0,
+      "shares": 23,
+      "price": 186.54,
+      "score": 0.8869
+    },
+    {
+      "symbol": "AMAT",
+      "weight_pct": 2.3,
+      "dollars": 3092.0,
+      "shares": 9,
+      "price": 321.6,
+      "score": 0.8859
+    },
+    {
+      "symbol": "LRCX",
+      "weight_pct": 2.3,
+      "dollars": 3092.0,
+      "shares": 15,
+      "price": 196.5,
+      "score": 0.8856
+    },
+    {
+      "symbol": "KLAC",
+      "weight_pct": 2.3,
+      "dollars": 3092.0,
+      "shares": 21,
+      "price": 145.65,
+      "score": 0.8861
+    },
+    {
+      "symbol": "ON",
+      "weight_pct": 2.3,
+      "dollars": 3092.0,
+      "shares": 46,
+      "price": 66.39,
+      "score": 0.8855
+    },
+    {
+      "symbol": "SNOW",
+      "weight_pct": 2.3,
+      "dollars": 3092.0,
+      "shares": 10,
+      "price": 293.19,
+      "score": 0.8837
+    }
+  ],
+  "held_data_missing": []
+}

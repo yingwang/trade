@@ -1,0 +1,137 @@
+{
+  "factors": [
+    "momentum",
+    "high_proximity",
+    "short_term_reversal",
+    "vol_contraction",
+    "trend_persistence"
+  ],
+  "stocks": {
+    "ZS": {
+      "momentum": 1.191,
+      "high_proximity": 1.588,
+      "short_term_reversal": -1.86,
+      "vol_contraction": -0.137,
+      "trend_persistence": 0.098
+    },
+    "LLY": {
+      "momentum": 1.984,
+      "high_proximity": 0.732,
+      "short_term_reversal": -0.494,
+      "vol_contraction": 0.597,
+      "trend_persistence": -0.015
+    },
+    "UNH": {
+      "momentum": -1.396,
+      "high_proximity": -1.19,
+      "short_term_reversal": -0.776,
+      "vol_contraction": 1.677,
+      "trend_persistence": 2.084
+    },
+    "META": {
+      "momentum": -0.26,
+      "high_proximity": -0.615,
+      "short_term_reversal": 0.953,
+      "vol_contraction": -0.442,
+      "trend_persistence": -0.498
+    },
+    "NET": {
+      "momentum": -0.245,
+      "high_proximity": 1.692,
+      "short_term_reversal": -2.303,
+      "vol_contraction": 0.146,
+      "trend_persistence": 0.682
+    },
+    "MPWR": {
+      "momentum": -0.289,
+      "high_proximity": 0.589,
+      "short_term_reversal": -0.242,
+      "vol_contraction": -0.809,
+      "trend_persistence": -0.964
+    },
+    "TGT": {
+      "momentum": 1.362,
+      "high_proximity": 0.692,
+      "short_term_reversal": -1.477,
+      "vol_contraction": -0.935,
+      "trend_persistence": -0.873
+    },
+    "GILD": {
+      "momentum": 0.623,
+      "high_proximity": 0.663,
+      "short_term_reversal": 0.837,
+      "vol_contraction": -0.18,
+      "trend_persistence": 0.44
+    },
+    "LMT": {
+      "momentum": 0.962,
+      "high_proximity": 0.608,
+      "short_term_reversal": -0.455,
+      "vol_contraction": 1.334,
+      "trend_persistence": 2.149
+    },
+    "CRWD": {
+      "momentum": 2.404,
+      "high_proximity": 1.469,
+      "short_term_reversal": -1.772,
+      "vol_contraction": -0.228,
+      "trend_persistence": 1.147
+    },
+    "ORCL": {
+      "momentum": -1.978,
+      "high_proximity": -1.56,
+      "short_term_reversal": 1.329,
+      "vol_contraction": -0.105,
+      "trend_persistence": -0.437
+    },
+    "QCOM": {
+      "momentum": -0.386,
+      "high_proximity": -0.167,
+      "short_term_reversal": 1.378,
+      "vol_contraction": 0.065,
+      "trend_persistence": -0.951
+    },
+    "DDOG": {
+      "momentum": 0.005,
+      "high_proximity": -0.267,
+      "short_term_reversal": -0.791,
+      "vol_contraction": 1.059,
+      "trend_persistence": 0.573
+    },
+    "AMAT": {
+      "momentum": -0.465,
+      "high_proximity": -1.291,
+      "short_term_reversal": 0.401,
+      "vol_contraction": -0.398,
+      "trend_persistence": -0.58
+    },
+    "LRCX": {
+      "momentum": -1.088,
+      "high_proximity": -1.244,
+      "short_term_reversal": 0.163,
+      "vol_contraction": -0.157,
+      "trend_persistence": -0.588
+    },
+    "KLAC": {
+      "momentum": -0.869,
+      "high_proximity": -1.086,
+      "short_term_reversal": 0.05,
+      "vol_contraction": -0.632,
+      "trend_persistence": -0.928
+    },
+    "ON": {
+      "momentum": -0.486,
+      "high_proximity": -1.023,
+      "short_term_reversal": 0.356,
+      "vol_contraction": -0.086,
+      "trend_persistence": -0.247
+    },
+    "SNOW": {
+      "momentum": 0.954,
+      "high_proximity": 0.587,
+      "short_term_reversal": -0.196,
+      "vol_contraction": 0.553,
+      "trend_persistence": 0.922
+    }
+  }
+}
