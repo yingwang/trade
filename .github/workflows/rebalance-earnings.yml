@@ -3,7 +3,9 @@ name: Paper Trade Rebalance (Earnings, retired)
 # Retired 2026-12: the owner replaced the earnings book with the momentum
 # book (rebalance-momentum.yml, paper_trade_momentum.py), which trades this
 # same Alpaca paper account from its first run on main.  There is no
-# schedule, and a live run is refused below: two books must never trade one
+# schedule, and a live run is refused below and again by
+# paper_trade_earnings.py itself (STAND_DOWN:book_retired, for a run created
+# from an older definition of this file): two books must never trade one
 # account.  The workflow stays for manual dry runs and status checks.
 #
 # book: momentum runs paper_trade_momentum.py instead, dry run or status
@@ -37,11 +39,12 @@ on:
 permissions:
   contents: write
 
-# One group per book.  The three books trade separate Alpaca accounts and
-# separate state files, so they never needed to wait for each other, and a
-# shared group was worse than waiting: GitHub keeps only one pending run per
-# group, so when a third run queued behind a running one, the second was
-# cancelled.  Within a book, queued live runs are preserved rather than
+# One group per Alpaca account.  rebalance-momentum.yml trades this account
+# now and uses this same group, so a run of either workflow waits for the
+# other's (separate accounts never needed to wait for each other, and a
+# group shared across accounts was worse than waiting: GitHub keeps only one
+# pending run per group, so when a third run queued behind a running one,
+# the second was cancelled).  Queued runs are preserved rather than
 # cancelled mid-order, and the commit step retries its push if another
 # book's state commit lands first.
 concurrency:
@@ -148,7 +151,8 @@ jobs:
       # for too much of the universe (partial_bar), an empty target while
       # positions are held, too little of the session left to send orders
       # (near_close) or broker fills today that the state does not record
-      # (state_behind_broker); the grep below matches every reason.  An
+      # (state_behind_broker), or a retired book asked to trade
+      # (book_retired); the grep below matches every reason.  An
       # arrival that finds the market closed only leaves a notice, since the
       # other slots retry, and a quiet in-session run ("Not time to
       # rebalance yet") stays silent.

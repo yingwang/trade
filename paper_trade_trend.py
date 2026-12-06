@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Paper trading entry point for the trend strategy (third account).
+"""Paper trading entry point for the trend strategy (third account), retired.
+
+Retired 2026-10-22: its Alpaca paper account traded the earnings book and
+trades the momentum book now.  PROFILE.retired makes any run that could place
+orders stand down here (STAND_DOWN:book_retired) before it touches the
+broker; --dry-run and --status still run.
 
 All logic lives in paper_trade_common.py, shared with the two factor books. The
 differences are the config file (config_trend.yaml), the account
@@ -18,8 +23,8 @@ Usage:
     # ALPACA_CLAUDE_API_KEY / ALPACA_CLAUDE_SECRET_KEY
 
     python paper_trade_trend.py --dry-run     # preview
-    python paper_trade_trend.py               # trade
     python paper_trade_trend.py --status      # account status
+    python paper_trade_trend.py               # refused: the book is retired
 """
 
 from datetime import datetime
@@ -133,6 +138,7 @@ PROFILE = TradeProfile(
     rebalance_trigger=_rebalance_trigger,
     portfolio_context=_portfolio_context,
     record_stop_exits=_record_stop_exits,
+    retired="2026-10-22; its account trades the momentum book, rebalance-momentum.yml",
 )
 
 

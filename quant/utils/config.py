@@ -246,6 +246,8 @@ def _validate_momentum_book(config: dict) -> dict:
         raise ValueError("backtest.initial_capital must be positive")
     for key in ("commission_bps", "slippage_bps", "margin_annual_rate"):
         _number(backtest, key, minimum=0)
+    if backtest.get("paper_margin_annual_rate") is not None:
+        _number(backtest, "paper_margin_annual_rate", minimum=0)
     day_count = _number(backtest, "margin_day_count", minimum=1)
     if day_count not in (360.0, 365.0):
         raise ValueError("backtest.margin_day_count must be 360 or 365")

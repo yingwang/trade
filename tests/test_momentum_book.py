@@ -350,6 +350,81 @@ def test_an_uncertain_sell_holds_the_buy_back_and_keeps_the_switch_pending(book,
     assert "pending_rebalance" not in book.state()
 
 
+class BuyingPowerCheckBroker(MarginBroker):
+    """Refuses a buy whose value at ``markup`` over the quote exceeds the
+    buying power, as a broker that checks a market buy at the far side of
+    the quote plus a price collar might (the size of Alpaca's is unknown)."""
+
+    def __init__(self, *args, markup=0.03, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.markup = markup
+
+    def submit_order(self, order, avg_daily_volume=None):
+        if order.side == "buy":
+            power = self.get_margin_info()["buying_power"]
+            if order.quantity * self.prices[order.symbol] * (1 + self.markup) > power:
+                self.submitted.append(order)
+                order.status = "rejected"
+                order.reject_reason = "insufficient buying power"
+                return order
+        return super().submit_order(order, avg_daily_volume)
+
+
+def test_a_capped_buy_refused_for_buying_power_is_retried_smaller(book, capsys):
+    broker = BuyingPowerCheckBroker(QUOTES, cash=0.0, positions=dict(EARNINGS_BOOK),
+                                    buying_power=60_000.0)
+    book.run(broker)
+    # 588 shares is 98% of the buying power at the quote, 101% at a 3% markup.
+    assert [o.quantity for o in broker.submitted if o.side == "buy"] == [588, 558]
+    assert broker.positions == {"SPMO": 558.0}
+    out = capsys.readouterr().out
+    assert "GROSS_CAPPED" in out
+    assert _markers(out) == []          # it got through: nothing to flag
+    batch = book.state()["trade_history"][-1]
+    assert batch["completed"] is True
+    assert [t["status"] for t in batch["trades"] if t["side"] == "buy"] == ["rejected", "filled"]
+
+
+def test_a_refused_buy_is_flagged_and_the_band_tries_again(book, capsys):
+    broker = _switch_broker()
+    broker.fail_once["SPMO"] = "rejected"
+    book.run(broker)
+    out = capsys.readouterr().out
+    # The account sold everything and holds cash: the run must not be quiet.
+    assert _markers(out) == ["STAND_DOWN:buy_rejected"]
+    assert broker.positions == {}
+    # Not cut to the buying power and no buying-power reason: no retry.
+    assert [o.quantity for o in broker.submitted if o.side == "buy"] == [1300]
+    assert book.state()["last_rebalance"] == FROZEN.isoformat()
+
+    # The refusal closed the cycle; the band trigger buys on the next run.
+    broker.submitted.clear()
+    book.run(broker, now=FROZEN + timedelta(hours=2))
+    out = capsys.readouterr().out
+    assert _markers(out) == []
+    assert [(o.side, o.quantity) for o in broker.submitted] == [("buy", 1300)]
+    assert broker.positions == {"SPMO": 1300.0}
+
+
+def test_a_buy_cancelled_unfilled_is_flagged_and_stays_pending(book, capsys):
+    broker = _switch_broker()
+    broker.fail_once["SPMO"] = "cancelled"
+    book.run(broker)
+    assert _markers(capsys.readouterr().out) == ["STAND_DOWN:buy_unfilled"]
+    state = book.state()
+    assert state["last_rebalance"] is None
+    assert state["pending_rebalance"]["status"] == "incomplete"
+
+
+def test_a_refused_sell_is_flagged_and_the_buy_still_sized_after_it(book, capsys):
+    broker = _switch_broker()
+    broker.fail_once["BBBB"] = "rejected"
+    book.run(broker)
+    assert _markers(capsys.readouterr().out) == ["STAND_DOWN:sell_rejected"]
+    # BBBB (25k) stays; the buy brings the gross to 1.3x with it counted.
+    assert broker.positions == {"BBBB": 500.0, "SPMO": 1050.0}
+
+
 def _held_book(price=100.0, shares=1300.0, cash=-30_000.0, **kwargs):
     return MarginBroker({"SPMO": price}, cash=cash, positions={"SPMO": shares}, **kwargs)
 
@@ -668,6 +743,8 @@ def test_config_momentum_validates_and_matches_the_owners_choice():
     bt = config["backtest"]
     assert bt["commission_bps"] == 5 and bt["slippage_bps"] == 5
     assert bt["margin_annual_rate"] == 0.065 and bt["margin_day_count"] == 360
+    # Not verified on the paper account yet: the dashboard reads its INT record.
+    assert bt["paper_margin_annual_rate"] is None
     assert str(bt["start_date"]).startswith("2015-10")
 
 
@@ -681,6 +758,7 @@ def test_config_momentum_validates_and_matches_the_owners_choice():
     (("safety", "max_position_pct_of_portfolio"), 1.0, "max_position_pct_of_portfolio"),
     (("safety", "max_single_order_equity_multiple"), 1.0, "max_single_order_equity_multiple"),
     (("backtest", "margin_day_count"), 300, "margin_day_count"),
+    (("backtest", "paper_margin_annual_rate"), -0.01, "paper_margin_annual_rate"),
 ])
 def test_bad_momentum_values_are_rejected(path, value, message):
     raw = _raw()
@@ -698,7 +776,7 @@ def _workflow(name):
     return data, data.get("on", data.get(True))
 
 
-def test_momentum_workflow_parses_with_its_own_slots_and_group():
+def test_momentum_workflow_parses_with_its_slots_and_the_accounts_group():
     data, on = _workflow("rebalance-momentum.yml")
     [cron] = [entry["cron"] for entry in on["schedule"]]
     assert cron == "17 1,3,5,7,9,11,13,15,17,19 * * 1-5"
@@ -711,7 +789,12 @@ def test_momentum_workflow_parses_with_its_own_slots_and_group():
         entry["cron"] for entry in _workflow("rebalance.yml")[1]["schedule"]
     ).split()[1:]
     assert set(on["workflow_dispatch"]["inputs"]["mode"]["options"]) >= {"dry-run-force", "live"}
-    assert data["concurrency"]["group"].startswith("paper-trading-momentum-")
+    # One lock per account: the earnings workflow's group, under the name a
+    # run created from its older definition (before the switch) still uses.
+    earnings, _ = _workflow("rebalance-earnings.yml")
+    assert data["concurrency"]["group"] == earnings["concurrency"]["group"]
+    assert data["concurrency"]["group"] == "paper-trading-earnings-${{ github.repository }}"
+    assert data["concurrency"]["cancel-in-progress"] is False
     text = (WORKFLOWS / "rebalance-momentum.yml").read_text()
     assert "python paper_trade_momentum.py" in text
     assert "logs/paper_trade_momentum_state.json logs/trade_events_momentum.jsonl" in text
@@ -730,6 +813,49 @@ def test_earnings_workflow_is_retired_but_dispatchable():
     assert "Retired 2026-12" in text
     flags = next(s for s in data["jobs"]["rebalance"]["steps"] if s.get("id") == "flags")["run"]
     assert 'if [ "$MODE" = "live" ]; then' in flags and "exit 2" in flags
+
+
+@pytest.mark.parametrize("module", ["paper_trade_earnings", "paper_trade_trend"])
+def test_retired_books_refuse_to_trade_in_code(module, monkeypatch, tmp_path, capsys):
+    """A run of an older workflow definition has no YAML refusal but runs
+    the newest script: the script must refuse before it builds a broker."""
+    import importlib
+
+    entry = importlib.import_module(module)
+    assert entry.PROFILE.retired
+    monkeypatch.chdir(tmp_path)
+    built = []
+
+    def no_broker(**kwargs):
+        built.append(kwargs)
+        raise AssertionError("a retired book built a broker")
+
+    monkeypatch.setattr("quant.execution.alpaca_broker.AlpacaBroker", no_broker)
+    for argv in ([], ["--force"], ["--reconcile"]):
+        monkeypatch.setattr(sys, "argv", [f"{module}.py", *argv])
+        entry.main()
+    out = capsys.readouterr().out
+    assert _markers(out) == ["STAND_DOWN:book_retired"]
+    assert out.count("STAND_DOWN:book_retired") == 3
+    assert built == [] and not (tmp_path / "logs").exists()
+
+
+def test_a_retired_profile_still_previews_and_shows_status(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    broker = MarginBroker({"SPMO": 100.0}, cash=1_000.0, positions={"SPMO": 10.0})
+    profile = TradeProfile(
+        name="old", description="old", status_banner="OLD STATUS", portfolio_banner="OLD",
+        state_file=tmp_path / "logs" / "old.json", lock_file=tmp_path / "logs" / "old.lock",
+        log_prefix="old", strategy_factory=lambda cfg: SimpleNamespace(data=SimpleNamespace()),
+        config_file=str(REPO / "config_momentum.yaml"), retired="test",
+    )
+    monkeypatch.setattr(common, "setup_logging", lambda prefix: None)
+    monkeypatch.setattr("quant.execution.alpaca_broker.AlpacaBroker", broker.construct)
+    monkeypatch.setattr(sys, "argv", ["old.py", "--status"])
+    common.run_main(profile)
+    out = capsys.readouterr().out
+    assert "OLD STATUS" in out and _markers(out) == []
+    assert len(broker.constructed_with) == 1
 
 
 def test_update_site_generates_momentum_and_archives_earnings():
@@ -772,7 +898,26 @@ def test_dashboard_payloads_from_synthetic_closes():
     assert payload["params"]["cost_bps_each_way"] == 10.0
     ref = payload["live_reference"]
     assert ref["basis"] == "paper" and ref["start"] == "2026-12-04" and ref["equity"][0] == pytest.approx(87_000.0, rel=2e-3)
+    # Without a paper rate both bases charge the published one.
+    assert payload["params"]["paper_margin_annual_rate"] == payload["params"]["margin_annual_rate"] == 0.065
+    assert ref["margin_annual_rate"] == 0.065
     json.dumps(payload)
+
+    # A paper account that charges no interest: the paper basis (the table
+    # row and the live reference) charges none, the economic one still does.
+    closes = {"paper": paper, "econ": econ}
+    charged = gsm.backtest_payload(closes, strategy, config, live_start="2026-06-01", live_equity=87_000.0)
+    free = gsm.backtest_payload(closes, strategy, config, live_start="2026-06-01", live_equity=87_000.0,
+                                paper_margin_rate=0.0)
+    assert free["params"]["paper_margin_annual_rate"] == 0.0
+    assert free["params"]["margin_annual_rate"] == 0.065
+    assert free["interest_paid"]["lev_paper"] == 0.0
+    assert free["interest_paid"]["lev_econ"] == charged["interest_paid"]["lev_econ"] > 0
+    assert free["metrics"]["lev_paper"]["cagr"] > charged["metrics"]["lev_paper"]["cagr"]
+    assert free["metrics"]["lev_econ"] == charged["metrics"]["lev_econ"]
+    assert charged["live_reference"]["interest_charged"] > 0
+    assert free["live_reference"]["interest_charged"] == 0.0
+    assert free["live_reference"]["equity"][-1] > charged["live_reference"]["equity"][-1]
 
     trades = {"account": {"equity": 87_000.0, "cash": -26_100.0, "buying_power": 100_000.0,
                           "regt_buying_power": 120_000.0, "multiplier": 4.0},
@@ -783,3 +928,71 @@ def test_dashboard_payloads_from_synthetic_closes():
     assert portfolio["gross"] == pytest.approx(1.3) and portfolio["in_band"] is True
     assert portfolio["target_shares"] == 1131 and portfolio["book_start"] == "2026-12-07"
     assert portfolio["holdings_outside_book"] == []
+
+
+class ActivitiesClient:
+    """TradingClient.get stand-in serving /account/activities in pages."""
+
+    def __init__(self, records, page_size=100, fail=None):
+        self.records = records
+        self.page_size = page_size
+        self.fail = fail
+        self.queries = []
+
+    def get(self, path, params):
+        assert path == "/account/activities"
+        self.queries.append(dict(params))
+        if self.fail:
+            raise self.fail
+        start = 0
+        if params.get("page_token"):
+            start = next(i for i, r in enumerate(self.records) if r["id"] == params["page_token"]) + 1
+        return self.records[start:start + params["page_size"]]
+
+
+def test_income_activities_are_read_from_the_books_start():
+    import generate_site_momentum as gsm
+
+    records = [
+        {"id": "a1", "activity_type": "DIV", "date": "2026-11-15", "net_amount": "12.50", "description": "earnings-book stock"},
+        {"id": "a2", "activity_type": "INT", "date": "2026-12-31", "net_amount": "-152.31", "description": "margin interest"},
+        {"id": "a3", "activity_type": "DIV", "date": "2027-01-04", "net_amount": "40.00", "symbol": "SPMO"},
+    ] + [{"id": f"p{i}", "activity_type": "INT", "date": "2027-02-01", "net_amount": "-1.00"} for i in range(150)]
+    client = ActivitiesClient(records)
+    income = gsm.fetch_income_activities(client, "2026-12-07")
+    assert income["fetched"] is True and income["since"] == "2026-12-07"
+    assert client.queries[0]["activity_types"] == "INT,DIV" and len(client.queries) == 2
+    assert [r["date"] for r in income["dividends"]] == ["2027-01-04"]     # the November one predates the book
+    assert len(income["interest"]) == 151
+    assert income["interest_total"] == pytest.approx(-302.31)
+    assert income["dividend_total"] == pytest.approx(40.0)
+    json.dumps(income)
+
+    failed = gsm.fetch_income_activities(ActivitiesClient([], fail=RuntimeError("403")), "2026-12-07")
+    assert failed["fetched"] is False and failed["interest"] == [] and "403" in failed["error"]
+    assert gsm.fetch_income_activities(client, None)["fetched"] is False
+
+
+def test_paper_interest_basis_follows_the_accounts_record():
+    import generate_site_momentum as gsm
+
+    bt = {"margin_annual_rate": 0.065, "paper_margin_annual_rate": None}
+    start = "2026-12-07"
+    none_posted = {"fetched": True, "interest": [], "interest_total": 0.0}
+    posted = {"fetched": True, "interest": [{"date": "2026-12-31", "amount": -152.31}], "interest_total": -152.31}
+
+    # Before the first month end has had time to post: the published rate, unverified.
+    early = gsm.paper_interest_basis(bt, start, none_posted, date(2027, 1, 7))
+    assert early == {"rate": 0.065, "status": "unverified", "verified": False}
+    # A week past it with nothing posted: the paper account does not charge.
+    late = gsm.paper_interest_basis(bt, start, none_posted, date(2027, 1, 8))
+    assert late["rate"] == 0.0 and late["status"] == "not_charged" and late["checked_through"] == "2026-12-31"
+    # Posted interest: the published rate, and the posted total beside it.
+    charged = gsm.paper_interest_basis(bt, start, posted, date(2027, 1, 3))
+    assert charged["rate"] == 0.065 and charged["status"] == "charged" and charged["posted"] == -152.31
+    # A failed read or no start yet decides nothing.
+    assert gsm.paper_interest_basis(bt, start, {"fetched": False, "interest": []}, date(2027, 3, 1))["status"] == "unverified"
+    assert gsm.paper_interest_basis(bt, None, none_posted, date(2027, 3, 1))["status"] == "unverified"
+    # A rate set in the config wins.
+    fixed = gsm.paper_interest_basis(dict(bt, paper_margin_annual_rate=0.0), start, posted, date(2027, 3, 1))
+    assert fixed == {"rate": 0.0, "status": "configured", "verified": True}

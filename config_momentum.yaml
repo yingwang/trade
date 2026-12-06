@@ -73,6 +73,14 @@ backtest:
   slippage_bps: 5               # each way, on top of the commission
   margin_annual_rate: 0.065     # on the negative cash balance ...
   margin_day_count: 360         # ... per calendar day, rate / 360
+  # The paper basis's rate (the curve the live account is compared with).
+  # null until verified: whether Alpaca's paper account charges margin
+  # interest is not documented, so the dashboard reads the account's posted
+  # interest (activity INT): posted since the book began, margin_annual_rate;
+  # none a week past the first month end it borrowed through, 0; before
+  # that, margin_annual_rate, flagged on the page as unverified.  A number
+  # here overrides that.
+  paper_margin_annual_rate: null
   risk_free_rate: 0.04          # Sharpe, as on the other pages
 
 dashboard:

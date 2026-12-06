@@ -144,13 +144,13 @@ What it is: SPMO, the S&P 500 momentum ETF, held at about 1.3 times equity on ma
 
 Why it replaced the earnings book (owner's decision, December 2026): in the research of 2026-12-06 (`research/index_timing.py`, Actions run 47659862608; `research/ear_study.py`, run 47660146675), both timing overlays on this exposure, the 200-day average and volatility targeting, lost to holding the same exposure throughout, and the earnings signals trailed their own universe by about 1.6 points a year over 2007 to 2022 (the pre-registered event study came out FAIL). On paper the earnings book was also the weakest of the three.
 
-Risk: the drawdown is the price of not timing. Since 2016 SPMO at 1.5x had a maximum drawdown of about -44% in the backtest; at 1.3x it is smaller, in the same places. Alpaca's paper account credits no dividends, so the dashboard shows two backtests, the paper basis (closes adjusted for splits only) and the economic one (dividends reinvested), and the live account is compared with the paper basis only. The page starts at the book's first fill; the account's earnings-book stretch before it is shown separately, labelled, and is not counted.
+Risk: the drawdown is the price of not timing. Since 2016 SPMO at 1.5x had a maximum drawdown of about -44% in the backtest; at 1.3x it is smaller, in the same places. Alpaca's paper account credits no dividends, so the dashboard shows two backtests, the paper basis (closes adjusted for splits only) and the economic one (dividends reinvested), and the live account is compared with the paper basis only. Whether the paper account charges margin interest is not documented and has not been verified yet: the paper basis charges the published 6.5%/360 until the account's own interest postings (read nightly from its account activities) show otherwise, and the page marks that assumption as unverified until then (`backtest.paper_margin_annual_rate` in `config_momentum.yaml` fixes it once checked). The page starts at the book's first fill; the account's earnings-book stretch before it is shown separately, labelled, and is not counted.
 
 动量册是什么：用保证金把标普 500 动量 ETF（SPMO）固定持有在约 1.3 倍净值，长期持有。每次盘中运行按账户实时净值量一次毛敞口，落在 1.2 倍到 1.4 倍之间则不交易；出了这个范围，或到了每季第一个交易日，才把敞口拉回 1.3 倍。不择时、不止损、不设回撤闸门。第一次运行先卖掉财报册留下的个股，等卖单成交后再按账户的购买力买入 SPMO；账户无法承担 1.3 倍时按可行的上限买入，并在运行记录里标出 `GROSS_CAPPED`。
 
 为什么换掉财报册（2026 年 12 月由账户所有者决定）：2026-12-06 的研究里，在同样的敞口上，200 日线和波动率目标两种择时都输给始终持有同样的敞口；财报信号在 2007 到 2022 年每年跑输自己的股票池约 1.6 个点，事先登记的事件研究判定为 FAIL；财报册在三本账里实盘也最差。
 
-风险：回撤是不择时的代价。2016 年以来，SPMO 1.5 倍在回测里的最大回撤约 -44%，1.3 倍会小一些，但出现在同样的地方。Alpaca 纸面账户不发股息，所以看板同时给出两条回测：纸面口径（只做拆股调整，不含股息）和含息口径（股息再投入），实盘只与纸面口径比较。看板从动量册第一笔成交那天算起，账户此前的财报册时期单独画出、标明，不计入动量册的业绩。
+风险：回撤是不择时的代价。2016 年以来，SPMO 1.5 倍在回测里的最大回撤约 -44%，1.3 倍会小一些，但出现在同样的地方。Alpaca 纸面账户不发股息，所以看板同时给出两条回测：纸面口径（只做拆股调整，不含股息）和含息口径（股息再投入），实盘只与纸面口径比较。纸面账户是否收取保证金利息，文档没有写，也还没有核实：在账户自己的利息记录（看板每晚从账户活动记录里读取）给出结论之前，纸面口径按公布的 6.5%/360 计息，页面上注明这一假设未经核实；核实之后可以在 `config_momentum.yaml` 的 `backtest.paper_margin_annual_rate` 里定下来。看板从动量册第一笔成交那天算起，账户此前的财报册时期单独画出、标明，不计入动量册的业绩。
 
 ### Earnings Book / 财报账本 — **Retired / 已退役** (2026-10-23 to 2026-12; its account now trades the momentum book)
 

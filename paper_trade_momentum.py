@@ -21,6 +21,9 @@ What differs from the other books, all through paper_trade_common's hooks:
     again and the purchase is sized from the equity, the cash and Alpaca's
     buying power after those fills.  A target the account cannot carry is
     bought up to what it can, with a ``GROSS_CAPPED`` warning, never failed.
+    A buy refused for buying power is sent once more, 5% smaller; an order
+    still refused, or cancelled without a fill, prints
+    ``STAND_DOWN:<side>_rejected`` / ``_unfilled`` with the broker's reason.
     The daily-loss kill-switch holds back purchases only: a sale that lowers
     the leverage on a bad day goes through.
   - No drawdown gate (``drawdown_gate=False``): the owner chose to hold
@@ -76,6 +79,12 @@ CONFIG_FILE = "config_momentum.yaml"
 # Uncertain fates: the order may still be working at the broker.
 OPEN_STATUSES = {"unknown", "submitted", "partial_fill_open"}
 FILL_STATUSES = {"filled", "partial_fill", "partial_fill_open"}
+# A buy refused for buying power is sent once more at this fraction of its
+# shares.  The buy is sized at the quote less buying_power_buffer (2%), but
+# Alpaca checks a market buy at the far side of the quote and may convert it
+# to a limit order with a price collar; how much it adds was not verified,
+# and a 5% smaller order clears any such margin up to about 7% in all.
+BUY_RETRY_FRACTION = 0.95
 
 
 def _strategy_factory(config):
@@ -203,6 +212,32 @@ def _skipped(symbol: str, side: str, qty: float, price: float, reason: str,
         "client_order_id": "",
         "reject_reason": reason,
     }
+
+
+def _flag_unfinished(record: dict):
+    """A ``STAND_DOWN:`` marker for an order the broker refused or cancelled
+    without a fill.  The cycle's bookkeeping treats a refusal as final and
+    the band trigger tries again on the next in-session run, so without the
+    marker an account left in cash (the switch's buy refused) would look
+    like a quiet green run every time."""
+    status = str(record.get("status") or "")
+    if status == "rejected":
+        kind = "rejected"
+    elif status == "cancelled" and float(record.get("qty") or 0) <= 0:
+        kind = "unfilled"
+    else:
+        return
+    reason = record.get("reject_reason") or "no reason given"
+    logger.error("%s %s %s: %s", record.get("side"), record.get("symbol"), kind, reason)
+    print(f"STAND_DOWN:{record.get('side')}_{kind} {record.get('symbol')}: {reason}")
+
+
+def _buying_power_refusal(record: dict, capped: bool) -> bool:
+    """Whether a refused buy is worth one smaller attempt: it was cut to the
+    account's buying power, or the broker said buying power."""
+    if record.get("status") != "rejected":
+        return False
+    return capped or "buying power" in str(record.get("reject_reason") or "").lower()
 
 
 def _wait_for_sells(broker, expected: dict, timeout: float = 15.0) -> bool:
@@ -399,6 +434,7 @@ def run_momentum_rebalance(
             expected_after[s] = float(positions.get(s, 0.0)) - got
         if result.status == "rejected":
             n_rejected += 1
+        _flag_unfinished(record)
         if result.status in OPEN_STATUSES:
             halt = (f"sell {s} finished with status {result.status!r} and may still be "
                     "working at the broker")
@@ -453,19 +489,34 @@ def run_momentum_rebalance(
                     n_not_submitted += 1
                     print("STAND_DOWN:daily_loss_limit")
                 elif plan.shares > 0:
-                    order = Order(symbol=sym, side="buy", quantity=plan.shares,
-                                  order_type="market", signal_price=after.symbol_price,
-                                  batch=batch_id)
-                    result = broker.submit_order(order, avg_daily_volume=adv_map.get(sym))
-                    record = _record(result, order)
-                    checkpoint(record)
-                    buy_status = result.status
-                    got = float(record["qty"] or 0)
-                    if got > 0:
-                        n_filled += 1
-                        value_traded += got * float(result.filled_price or 0)
-                    if result.status == "rejected":
-                        n_rejected += 1
+                    shares = plan.shares
+                    for attempt in (1, 2):
+                        order = Order(symbol=sym, side="buy", quantity=shares,
+                                      order_type="market", signal_price=after.symbol_price,
+                                      batch=batch_id)
+                        result = broker.submit_order(order, avg_daily_volume=adv_map.get(sym))
+                        record = _record(result, order)
+                        checkpoint(record)
+                        buy_status = result.status
+                        got = float(record["qty"] or 0)
+                        if got > 0:
+                            n_filled += 1
+                            value_traded += got * float(result.filled_price or 0)
+                        if result.status == "rejected":
+                            n_rejected += 1
+                        smaller = int(math.floor(shares * BUY_RETRY_FRACTION))
+                        if (attempt == 1 and _buying_power_refusal(record, plan.capped)
+                                and smaller > 0 and smaller * after.symbol_price >= floor):
+                            # A different quantity is a different client order id,
+                            # so the retry cannot be matched to the refusal.
+                            logger.warning(
+                                "Buy of %d %s refused (%s); trying %d once",
+                                shares, sym, record["reject_reason"], smaller,
+                            )
+                            shares = smaller
+                            continue
+                        break
+                    _flag_unfinished(record)
 
     exec_log.log_rebalance_complete(n_filled, n_rejected, value_traded)
     print(f"\n  Results: {n_filled} filled, {n_rejected} rejected, "

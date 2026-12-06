@@ -104,6 +104,14 @@ class TradeProfile:
     # False: no max-drawdown gate for this book (the momentum book holds
     # through drawdowns by design).  The other books keep theirs unchanged.
     drawdown_gate: bool = True
+    # Set (to a short note: when, and who has the account now) for a book
+    # whose account another book trades.  A run that could place orders then
+    # stands down (STAND_DOWN:book_retired) before it reads the config or
+    # builds a broker; --dry-run and --status still work.  The workflows'
+    # refusal of live runs is a line of YAML that a run created from an older
+    # definition of the workflow does not have, and that run checks out the
+    # newest code: this check is the one it cannot miss.
+    retired: Optional[str] = None
 
 
 def setup_logging(log_prefix: str):
@@ -1335,6 +1343,13 @@ def run_main(profile: TradeProfile):
     parser.add_argument("--reconcile", action="store_true",
                         help="Run post-trade reconciliation only")
     args = parser.parse_args()
+
+    if profile.retired and not (args.dry_run or args.status):
+        # Exit 0 with a marker: the workflows flag it with a warning rather
+        # than failure mail, as for any other stand-down.
+        print(f"STAND_DOWN:book_retired the {profile.name} book is retired ({profile.retired}); "
+              "only --dry-run and --status run")
+        return
 
     Path("logs").mkdir(exist_ok=True)
     setup_logging(profile.log_prefix)

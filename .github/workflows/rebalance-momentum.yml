@@ -26,12 +26,17 @@ on:
 permissions:
   contents: write
 
-# One group per book (see rebalance.yml): the books trade separate Alpaca
-# accounts and separate state files.  Within a book, queued live runs are
+# One group per Alpaca account (see rebalance.yml).  This book trades the
+# account the earnings book had, so it takes that book's group, under its old
+# name: a run of rebalance-earnings.yml created before the switch reached main
+# keeps the definition it was created with (no refusal of live runs, this
+# group name) while it checks out the newest code, and it must not trade the
+# account at the same time as this book.  paper_trade_earnings.py also
+# refuses to trade (PROFILE.retired).  Within the group, queued live runs are
 # preserved rather than cancelled mid-order, and the commit step retries its
 # push if another book's state commit lands first.
 concurrency:
-  group: paper-trading-momentum-${{ github.repository }}
+  group: paper-trading-earnings-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -118,8 +123,12 @@ jobs:
       # quotes (quotes_unavailable), a band check that could not read the
       # account (trigger_failed), purchases held back by the daily-loss
       # limit (daily_loss_limit; sales still go out), too little of the
-      # session left (near_close) or broker fills today the state does not
-      # record (state_behind_broker); the grep below matches every reason.
+      # session left (near_close), broker fills today the state does not
+      # record (state_behind_broker), or an order of this book's the broker
+      # refused or cancelled unfilled (buy_rejected, buy_unfilled,
+      # sell_rejected, sell_unfilled: the band trigger tries again on the
+      # next in-session run, and each attempt that fails is flagged again);
+      # the grep below matches every reason.
       # GROSS_CAPPED is this book's own: the account could not carry the
       # target gross (multiplier or buying power) and bought what it could.
       - name: Flag a run that stood down

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Paper trading entry point for the earnings book (fourth account).
+"""Paper trading entry point for the earnings book (fourth account), retired.
+
+Retired 2026-12: its Alpaca paper account trades the momentum book
+(paper_trade_momentum.py, rebalance-momentum.yml).  PROFILE.retired makes any
+run that could place orders stand down here (STAND_DOWN:book_retired) before
+it touches the broker, whatever the workflow that started it says; --dry-run
+and --status still run.
 
 All logic lives in paper_trade_common.py, shared with the other books. What
 differs here: the config file (config_earnings.yaml), the account
@@ -16,8 +22,8 @@ Usage:
     export ALPACA_EARNINGS_SECRET_KEY="your-paper-secret"
 
     python paper_trade_earnings.py --dry-run     # preview
-    python paper_trade_earnings.py               # trade
     python paper_trade_earnings.py --status      # account status
+    python paper_trade_earnings.py               # refused: the book is retired
 """
 
 from pathlib import Path
@@ -49,6 +55,7 @@ PROFILE = TradeProfile(
     secret_key_env="ALPACA_EARNINGS_SECRET_KEY",
     config_file="config_earnings.yaml",
     events_log="logs/trade_events_earnings.jsonl",
+    retired="2026-12; its account trades the momentum book, rebalance-momentum.yml",
 )
 
 

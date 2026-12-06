@@ -37,7 +37,8 @@
 
       <section id="actual-performance">
         <h2>Paper Performance / 模拟盘业绩（自切换日起）</h2>
-        <p class="meta" style="margin-bottom:12px">The account against SPY and against the backtest's paper basis started the same day (split-adjusted closes without dividends, as Alpaca's paper account credits none; 1.3x with the band and the quarterly alignment, margin at 6.5%/360, 10 bp a side). 实盘只与纸面口径比较。</p>
+        <p class="meta" style="margin-bottom:12px">The account against SPY and against the backtest's paper basis started the same day (split-adjusted closes without dividends, as Alpaca's paper account credits none; 1.3x with the band and the quarterly alignment, 10 bp a side; margin interest as noted below). 实盘只与纸面口径比较。</p>
+        <p id="interest-note" class="meta" style="margin-bottom:12px"></p>
         <div id="actual-metrics" class="cards"></div>
         <div id="actual-chart" class="chart"></div>
         <p id="actual-empty" class="empty" style="display:none">The momentum book has not traded yet: its record starts with its first fill. / 动量册尚未成交，记录从第一笔成交那天开始。</p>
@@ -173,7 +174,29 @@
       document.getElementById('status-note').textContent = notes.join(' ');
     }
 
+    function interestNote(data, backtest) {
+      const p = backtest.params || {};
+      const basis = p.paper_interest || { status: 'unverified', rate: p.paper_margin_annual_rate ?? p.margin_annual_rate };
+      const rate = `${((basis.rate ?? 0) * 100).toFixed(1)}%/${p.margin_day_count ?? 360}`;
+      const income = data.income || {};
+      const ref = backtest.live_reference || {};
+      const notes = {
+        configured: `Margin interest on the paper basis: ${rate}, set in config_momentum.yaml. 纸面口径的保证金利率按配置取 ${rate}。`,
+        charged: `Alpaca has posted margin interest on this account (${money(-(income.interest_total ?? 0))} since ${income.since}); the paper basis charges the published ${rate}`
+          + (ref.interest_charged != null ? `, ${money(ref.interest_charged)} over the reference's span` : '')
+          + `. 账户已有利息记录，纸面口径按公布利率 ${rate} 计息。`,
+        not_charged: `No margin interest posted through ${basis.checked_through} (Alpaca posts it monthly): the paper account does not charge it, so the paper basis charges none. 账户过了月末仍无利息记录，纸面口径不计息。`,
+        unverified: `Interest assumption unverified / 利息假设未经核实: the paper basis charges ${rate} on its loan until the account's first month-end posting shows whether Alpaca's paper account charges margin interest at all; if it does not, the reference is understated by about 2 points a year. 首个月末之后按账户实际记录改定。`,
+      };
+      let text = notes[basis.status] || notes.unverified;
+      if (income.fetched) {
+        text += ` Dividends posted since the start / 自起点以来入账股息: ${money(income.dividend_total ?? 0)} (${(income.dividends || []).length}).`;
+      }
+      document.getElementById('interest-note').textContent = text;
+    }
+
     function renderActual(data, backtest) {
+      interestNote(data, backtest);
       const hist = (data.portfolio_history || []).filter(d => d.equity != null);
       if (hist.length < 2) {
         document.getElementById('actual-empty').style.display = 'block';
@@ -235,7 +258,10 @@
     function renderBacktest(b) {
       const p = b.params;
       document.getElementById('backtest-note').textContent =
-        `${p.symbol} at ${p.gross_target}x of equity, rebalanced to the target when the gross exposure leaves ±${p.rebalance_band} or on the first session of a quarter, from ${b.dates[0]}; margin interest ${(p.margin_annual_rate * 100).toFixed(1)}%/${p.margin_day_count} on the loan, ${p.cost_bps_each_way} bp a side (commission and slippage). `
+        `${p.symbol} at ${p.gross_target}x of equity, rebalanced to the target when the gross exposure leaves ±${p.rebalance_band} or on the first session of a quarter, from ${b.dates[0]}; ${p.cost_bps_each_way} bp a side (commission and slippage). `
+        + `Margin interest on the loan: economic basis ${(p.margin_annual_rate * 100).toFixed(1)}%/${p.margin_day_count} throughout, a fixed rate also through the near-zero rates of 2015–2021, which understates those years; `
+        + `paper basis ${((p.paper_margin_annual_rate ?? p.margin_annual_rate) * 100).toFixed(1)}%/${p.margin_day_count}${(p.paper_interest || {}).verified ? '' : ' (unverified / 未经核实)'}. `
+        + '保证金利息：含息口径全程按固定利率，2015–2021 年低利率时期因此偏低；纸面口径的利率见上方说明。 '
         + 'Two bases: paper = closes adjusted for splits only (Alpaca\'s paper account credits no dividends; the live record is compared with this one), economic = dividends reinvested. '
         + '纸面口径不含股息（Alpaca 纸面账户不发股息，实盘只与它比较）；含息口径把股息再投入。'
         + ` The drawdown is large by design: SPMO at 1.5x fell about 44% from its peak since 2016; 1.3x falls less, in the same places. 回撤风险大，这是不择时的代价。`;

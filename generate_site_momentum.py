@@ -22,14 +22,29 @@ Outputs:
                      comparison; and the paper-basis curve from the book's
                      own start, the one the live account is compared with
   - trades.json    — the account's equity, fills and positions from Alpaca,
-                     split at the book's start (the earlier book under "prior")
+                     split at the book's start (the earlier book under "prior"),
+                     and the interest and dividends Alpaca posted since that
+                     start (account activities INT and DIV, under "income")
+
+Margin interest on the paper basis.  Whether Alpaca's paper account charges
+margin interest, and at what rate, has not been verified (its documentation
+says it credits no dividends and is silent on interest).  The paper basis
+charges backtest.paper_margin_annual_rate when that is set; while it is null
+the account's own record decides (paper_interest_basis): interest posted
+since the book began, the published rate (margin_annual_rate); none posted
+after the first month end the book borrowed through (Alpaca posts interest
+monthly), zero; before then, the published rate, and the page says the
+assumption is unverified.  The economic basis always charges
+margin_annual_rate, a fixed rate also through the near-zero rates of
+2015-2021, so its early years are understated.
 """
 
+import calendar
 import json
 import logging
 import math
 import os
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -55,6 +70,9 @@ STATE_FILE = "logs/paper_trade_momentum_state.json"
 MARKET_TZ = ZoneInfo("America/New_York")
 API_KEY_ENV = "ALPACA_MOMENTUM_API_KEY"
 SECRET_KEY_ENV = "ALPACA_MOMENTUM_SECRET_KEY"
+# Alpaca posts the month's margin interest at its end; a posting is looked
+# for this many days past the first month end before none counts as none.
+INTEREST_POSTING_GRACE_DAYS = 7
 
 
 def _clean(value):
@@ -69,41 +87,119 @@ def _weekly(series: pd.Series) -> pd.Series:
     return series.resample("W").last().dropna()
 
 
+def fetch_income_activities(client, since: str | None, max_pages: int = 50) -> dict:
+    """The interest (INT) and dividends (DIV) Alpaca posted to the account
+    on or after ``since``, from its account activities.  ``client`` is an
+    alpaca-py TradingClient (anything with its ``get(path, params)``).  A
+    failed read gives ``fetched: False`` rather than failing the page."""
+    out = {"since": since, "fetched": False, "interest": [], "dividends": [],
+           "interest_total": 0.0, "dividend_total": 0.0}
+    if not since:
+        return out
+    records: list = []
+    token = None
+    try:
+        for _ in range(max_pages):
+            query = {"activity_types": "INT,DIV", "direction": "asc", "page_size": 100}
+            if token:
+                query["page_token"] = token
+            page = client.get("/account/activities", query) or []
+            if not isinstance(page, list):
+                raise ValueError(f"unexpected activities response: {type(page).__name__}")
+            records.extend(page)
+            if len(page) < 100:
+                break
+            token = page[-1].get("id")
+            if not token:
+                break
+    except Exception as exc:
+        logger.warning("Could not read the account's INT/DIV activities: %s", exc)
+        out["error"] = str(exc)[:200]
+        return out
+    for rec in records:
+        day = str(rec.get("date") or rec.get("transaction_time") or "")[:10]
+        if not day or day < since:
+            continue
+        try:
+            amount = float(rec.get("net_amount") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        kind = str(rec.get("activity_type") or "").upper()
+        row = {"date": day, "amount": round(amount, 2), "type": kind,
+               "description": str(rec.get("description") or "")[:120]}
+        key = "interest" if kind.startswith("INT") else "dividends" if kind.startswith("DIV") else None
+        if key:
+            out[key].append(row)
+    out["interest_total"] = round(sum(r["amount"] for r in out["interest"]), 2)
+    out["dividend_total"] = round(sum(r["amount"] for r in out["dividends"]), 2)
+    out["fetched"] = True
+    return out
+
+
+def paper_interest_basis(backtest_config: dict, book_start: str | None,
+                         income: dict | None, today: date) -> dict:
+    """The margin rate the paper basis charges, and why (see the module
+    docstring).  ``status`` is ``configured``, ``charged`` (the account has
+    posted margin interest), ``not_charged`` (none posted after a month end
+    the book borrowed through) or ``unverified``."""
+    published = float(backtest_config["margin_annual_rate"])
+    configured = backtest_config.get("paper_margin_annual_rate")
+    if configured is not None:
+        return {"rate": float(configured), "status": "configured", "verified": True}
+    income = income or {}
+    if any(r["amount"] < 0 for r in income.get("interest", [])):
+        return {"rate": published, "status": "charged", "verified": True,
+                "posted": income.get("interest_total")}
+    if book_start and income.get("fetched"):
+        start = date.fromisoformat(str(book_start)[:10])
+        month_end = date(start.year, start.month, calendar.monthrange(start.year, start.month)[1])
+        if today > month_end + timedelta(days=INTEREST_POSTING_GRACE_DAYS):
+            return {"rate": 0.0, "status": "not_charged", "verified": True,
+                    "checked_through": month_end.isoformat()}
+    return {"rate": published, "status": "unverified", "verified": False}
+
+
 def backtest_payload(closes: dict, strategy: MomentumStrategy, config: dict,
-                     live_start: str | None = None, live_equity: float | None = None) -> dict:
+                     live_start: str | None = None, live_equity: float | None = None,
+                     paper_margin_rate: float | None = None) -> dict:
     """The page's backtest: the book's rule on both bases, the 1x comparisons
-    and, once the book has started, the paper-basis curve from its start."""
+    and, once the book has started, the paper-basis curve from its start.
+    The paper basis charges ``paper_margin_rate`` (default: the economic
+    basis's ``margin_annual_rate``) on its loan."""
     params = strategy.params
     bt = config["backtest"]
     sym, bench = params.symbol, strategy.data.benchmark
     cost_bps = float(bt["commission_bps"]) + float(bt["slippage_bps"])
-    margin = dict(
-        margin_annual_rate=float(bt["margin_annual_rate"]),
-        day_count=float(bt["margin_day_count"]),
-    )
+    econ_rate = float(bt["margin_annual_rate"])
+    paper_rate = econ_rate if paper_margin_rate is None else float(paper_margin_rate)
+    day_count = float(bt["margin_day_count"])
+    margin = {
+        "paper": dict(margin_annual_rate=paper_rate, day_count=day_count),
+        "econ": dict(margin_annual_rate=econ_rate, day_count=day_count),
+    }
     capital = float(bt["initial_capital"])
     rf = float(bt.get("risk_free_rate", 0.0))
 
-    def levered(prices):
+    def levered(prices, basis):
         return simulate_levered_hold(
             prices, params.gross_target, params.rebalance_band,
             quarterly=params.quarterly_alignment, cost_bps=cost_bps,
-            initial_capital=capital, **margin,
+            initial_capital=capital, **margin[basis],
         )
 
-    def held(prices):
+    def held(prices, basis):
         # 1x, bought once and held: no band, no alignment, no loan.
         return simulate_levered_hold(
             prices, 1.0, float("inf"), quarterly=False, cost_bps=cost_bps,
-            initial_capital=capital, **margin,
+            initial_capital=capital, **margin[basis],
         )
 
     runs = {}
     for basis in ("paper", "econ"):
         frame = closes[basis]
-        runs[f"lev_{basis}"] = levered(frame[sym])
-        runs[f"etf_{basis}"] = held(frame[sym])
-        runs[f"spy_{basis}"] = held(frame[bench])
+        runs[f"lev_{basis}"] = levered(frame[sym], basis)
+        runs[f"etf_{basis}"] = held(frame[sym], basis)
+        runs[f"spy_{basis}"] = held(frame[bench], basis)
 
     weekly = {name: _weekly(run.equity) for name, run in runs.items()}
     index = weekly["lev_paper"].index
@@ -121,8 +217,9 @@ def backtest_payload(closes: dict, strategy: MomentumStrategy, config: dict,
             "rebalance_band": params.rebalance_band,
             "quarterly_alignment": params.quarterly_alignment,
             "cost_bps_each_way": cost_bps,
-            "margin_annual_rate": margin["margin_annual_rate"],
-            "margin_day_count": margin["day_count"],
+            "margin_annual_rate": econ_rate,
+            "paper_margin_annual_rate": paper_rate,
+            "margin_day_count": day_count,
             "initial_capital": capital,
             "risk_free_rate": rf,
         },
@@ -146,13 +243,16 @@ def backtest_payload(closes: dict, strategy: MomentumStrategy, config: dict,
             ref = simulate_levered_hold(
                 window, params.gross_target, params.rebalance_band,
                 quarterly=params.quarterly_alignment, cost_bps=cost_bps,
-                initial_capital=float(live_equity), **margin,
+                initial_capital=float(live_equity), **margin["paper"],
             )
             payload["live_reference"] = {
                 "basis": "paper",
                 "start": window.index[0].strftime("%Y-%m-%d"),
                 "dates": [d.strftime("%Y-%m-%d") for d in ref.equity.index],
                 "equity": [round(float(v), 2) for v in ref.equity.values],
+                "margin_annual_rate": paper_rate,
+                # Set against what Alpaca posted (trades.json "income").
+                "interest_charged": round(ref.interest, 2),
             }
     return payload
 
@@ -233,6 +333,19 @@ def main():
 
     portfolio = portfolio_payload(trades, state, strategy)
 
+    # What Alpaca posted since the book began decides the paper basis's
+    # margin rate while backtest.paper_margin_annual_rate is null.
+    income = {"since": book_start, "fetched": False, "interest": [], "dividends": [],
+              "interest_total": 0.0, "dividend_total": 0.0}
+    if book_start and os.environ.get(API_KEY_ENV) and os.environ.get(SECRET_KEY_ENV):
+        from alpaca.trading.client import TradingClient
+        client = TradingClient(os.environ[API_KEY_ENV], os.environ[SECRET_KEY_ENV], paper=True)
+        income = fetch_income_activities(client, book_start)
+    trades["income"] = income
+    basis = paper_interest_basis(config["backtest"], book_start, income,
+                                 datetime.now(MARKET_TZ).date())
+    logger.info("Paper-basis margin interest: %.4f (%s)", basis["rate"], basis["status"])
+
     logger.info("Generating backtest data...")
     closes = strategy.fetch_backtest_closes(str(config["backtest"]["start_date"]),
                                             config["backtest"].get("end_date"))
@@ -240,7 +353,9 @@ def main():
     backtest = backtest_payload(
         closes, strategy, config,
         live_start=book_start, live_equity=own[0]["equity"] if own else None,
+        paper_margin_rate=basis["rate"],
     )
+    backtest["params"]["paper_interest"] = basis
 
     for name, data in [("portfolio", portfolio), ("backtest", backtest), ("trades", trades)]:
         path = OUTPUT_DIR / f"{name}.json"
