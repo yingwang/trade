@@ -2,15 +2,14 @@ name: Paper Trade Rebalance (Earnings)
 
 on:
   schedule:
-    # The slots of rebalance.yml, thirty minutes later (see the note there on
-    # scheduler delay); five attempts a day, each idempotent. Every weekday,
+    # The hours of rebalance.yml at :17 (see the note there on scheduler
+    # delay); ten attempts each weekday, each idempotent. Every weekday,
     # although the book only trades every five sessions: a run on another day
-    # records the account and exits.
-    - cron: '7 10 * * 1-5'
-    - cron: '7 11 * * 1-5'
-    - cron: '7 12 * * 1-5'
-    - cron: '7 13 * * 1-5'
-    - cron: '7 15 * * 1-5'
+    # records the account and exits.  The earliest minute of the three books,
+    # because this one spends about five minutes on Yahoo's earnings calendar
+    # before it can trade, and a run with under ten minutes of the session
+    # left stands down (near_close).
+    - cron: '17 1,3,5,7,9,11,13,15,17,19 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -126,8 +125,9 @@ jobs:
       # no price data, a breadth collapse or stale bars on a rebalance day)
       # still fails the step above, since that is a broken run.
       # paper_trade_common.py prints one marker line at each stand-down
-      # site: FULL_DAY_MARKET_CLOSED when every attempt of the day found the
-      # market closed, STAND_DOWN:<reason> for a drawdown-gate breach, orders
+      # site: FULL_DAY_MARKET_CLOSED when a New York trading session ended
+      # with no run of this book finding the market open (once per session),
+      # STAND_DOWN:<reason> for a drawdown-gate breach, orders
       # left open by an earlier run, the daily-loss kill-switch, missing
       # broker quotes, Yahoo's earnings calendar covering under
       # earnings.min_coverage of the members (earnings_coverage), a held name
@@ -135,10 +135,10 @@ jobs:
       # for too much of the universe (partial_bar), an empty target while
       # positions are held, too little of the session left to send orders
       # (near_close) or broker fills today that the state does not record
-      # (state_behind_broker); the grep below matches every reason.  A single
-      # early or late arrival that finds the market closed
-      # only warns too, since the other slots retry, and a quiet in-session
-      # run ("Not time to rebalance yet") stays silent.
+      # (state_behind_broker); the grep below matches every reason.  An
+      # arrival that finds the market closed only leaves a notice, since the
+      # other slots retry, and a quiet in-session run ("Not time to
+      # rebalance yet") stays silent.
       - name: Flag a run that stood down
         run: |
           markers="$(grep -oE 'FULL_DAY_MARKET_CLOSED|STAND_DOWN:[A-Za-z0-9_]+' run.log | sort -u || true)"
@@ -151,8 +151,11 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          # Most slots land outside the session by design (see the schedule
+          # note above), so a closed market alone is a notice, not a warning;
+          # a session no run reached is the FULL_DAY_MARKET_CLOSED warning.
           if [ "${{ github.event_name }}" = "schedule" ] && grep -q "Market is closed" run.log; then
-            echo "::warning::Scheduled run landed outside market hours (scheduler delay); no stop-loss check or rebalance from this attempt, the other slots retry"
+            echo "::notice::Scheduled run landed outside market hours; no stop-loss check or rebalance from this attempt, the other slots retry"
             echo "Scheduled run at $(date -u +%H:%M) UTC found the market closed." >> "$GITHUB_STEP_SUMMARY"
           fi
 

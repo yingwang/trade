@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -78,7 +78,11 @@ class FrozenDatetime(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        return cls.frozen if tz is None else cls.frozen.astimezone(tz)
+        if tz is None:
+            return cls.frozen
+        # A naive frozen time is the runner's local time: UTC on GitHub's runners.
+        frozen = cls.frozen if cls.frozen.tzinfo else cls.frozen.replace(tzinfo=timezone.utc)
+        return frozen.astimezone(tz)
 
 
 class FakeBroker:
@@ -440,37 +444,137 @@ def test_quiet_day_records_an_equity_snapshot_and_nothing_else(harness, capsys):
     assert _markers(out) == []
 
 
-def test_closed_market_escalates_only_on_the_fifth_attempt_of_the_day(harness, capsys, caplog):
-    before = harness.write_state(_quiet_state(entry_prices={"AAAA": 100.0}))
+class CalendarBroker(FakeBroker):
+    """A FakeBroker with the exchange calendar: ``sessions`` maps a New York
+    date to its close in UTC, and the market reads open or closed by
+    ``open_at(now)`` (the harness's frozen clock is UTC)."""
+
+    def __init__(self, *args, sessions=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.sessions = dict(sessions or {})
+        self.calendar_requests = []
+
+    def market_sessions(self, start, end):
+        self.calendar_requests.append((start, end))
+        return [
+            (day, pd.Timestamp(close, tz="UTC"))
+            for day, close in sorted(self.sessions.items())
+            if start.isoformat() <= day <= end.isoformat()
+        ]
+
+
+# Late November 2026, New York: Thanksgiving (11-26) is closed, 11-27 closes
+# at 13:00 (18:00 UTC), other sessions close at 16:00 (21:00 UTC).
+NOVEMBER = {
+    day: f"{day} {'18:00' if day == '2026-11-27' else '21:00'}"
+    for day in ("2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25",
+                "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03")
+}
+
+
+def test_a_session_with_no_run_in_it_is_reported_once_on_the_new_york_calendar(
+        harness, capsys, caplog):
+    """11-23 2026: every attempt landed after the close, two of them after
+    midnight UTC.  The per-UTC-day attempt counter warned on 11-24, which
+    had a run in session, and never on 11-23."""
+    before = harness.write_state(_quiet_state(
+        entry_prices={"AAAA": 100.0}, last_session_run="2026-11-20",
+        market_closed_attempts={"2026-11-20": 2},
+    ))
     # AAAA is 20% under its entry: a stop the runner must not sell into a closed market.
-    broker = FakeBroker({**PRICES, "AAAA": 80.0}, cash=92_000.0,
-                        positions={"AAAA": 100}, market_open=False)
+    broker = CalendarBroker({**PRICES, "AAAA": 80.0}, cash=92_000.0,
+                            positions={"AAAA": 100}, market_open=False, sessions=NOVEMBER)
     caplog.set_level(logging.WARNING, logger="paper_trade_common")
 
-    for attempt in range(1, 6):
+    def attempt(when, market_open):
         caplog.clear()
-        harness.run(broker, now=FROZEN + timedelta(hours=attempt))
-        out = capsys.readouterr().out
-        state = harness.state()
-        assert state["market_closed_attempts"] == {TODAY: attempt}
-        assert "E2E STATUS" in out
-        if attempt < 5:
-            # One early or late arrival only warns: the other slots retry.
-            # The workflow greps this text to annotate the run.
-            assert _markers(out) == []
-            assert "Market is closed" in caplog.text
-        else:
-            assert _markers(out) == ["FULL_DAY_MARKET_CLOSED"]
-            assert "FULL_DAY_MARKET_CLOSED" in caplog.text
+        broker.market_open = market_open
+        harness.run(broker, now=when)
+        return _markers(capsys.readouterr().out)
 
-    # Nothing but the attempt counter changed: no equity snapshot, no
-    # stop-loss sale, no target, no orders, no event.
-    assert harness.strategy.calls == []
-    assert broker.submitted == []
+    # 11-23 21:38 UTC (16:38 New York): the session has ended without a run.
+    assert attempt(datetime(2026, 11, 23, 21, 38), False) == ["FULL_DAY_MARKET_CLOSED"]
+    assert "session(s) of 2026-11-23" in caplog.text
+    state = harness.state()
+    assert state["missed_sessions"] == ["2026-11-23"]
+    assert state["last_session_run"] == "2026-11-20"
+    # The UTC-day counter is gone; nothing else changed: no equity snapshot,
+    # no stop-loss sale, no target, no order, no event.
+    assert "market_closed_attempts" not in state
+    assert {k: v for k, v in state.items()
+            if k not in ("missed_sessions", "market_closed_attempts")} == {
+        k: v for k, v in before.items() if k != "market_closed_attempts"}
+    assert harness.strategy.calls == [] and broker.submitted == []
     assert broker.positions == {"AAAA": 100.0}
-    assert {k: v for k, v in state.items() if k != "market_closed_attempts"} == before
-    assert harness.events() == []
+    assert broker.corporate_action_checks == 0  # a closed attempt fetches nothing
+
+    # Later arrivals for the same session, either side of midnight UTC, and
+    # one before the next open report nothing new and write nothing.
+    for when in (datetime(2026, 11, 24, 0, 15), datetime(2026, 11, 24, 1, 52),
+                 datetime(2026, 11, 24, 13, 0)):
+        assert attempt(when, False) == []
+        assert "Market is closed" in caplog.text
+        assert harness.state() == state
+
+    # 11-24 in session: the run is recorded and the report is settled.
+    assert attempt(datetime(2026, 11, 24, 20, 19), True) == []
+    state = harness.state()
+    assert state["last_session_run"] == "2026-11-24"
+    assert "missed_sessions" not in state
+    assert [o.symbol for o in broker.submitted] == ["AAAA"]  # the stop, now in session
+
+    # Thanksgiving is not a session: closed attempts that day and the next
+    # morning report nothing, since 11-25 had a run.
+    assert attempt(datetime(2026, 11, 25, 19, 32), True) == []
+    for when in (datetime(2026, 11, 26, 19, 15), datetime(2026, 11, 27, 13, 0)):
+        assert attempt(when, False) == []
+    # The half day closed at 18:00 UTC; an arrival at 19:09 UTC finds it over.
+    assert attempt(datetime(2026, 11, 27, 19, 9), False) == ["FULL_DAY_MARKET_CLOSED"]
+    assert harness.state()["missed_sessions"] == ["2026-11-27"]
     assert not harness.lock_file.exists()
+
+
+def test_sessions_missed_by_a_longer_delay_are_reported_by_the_next_run_in_session(
+        harness, capsys, caplog):
+    """11-30 to 12-02 2026: GitHub ran the slots 13 to 26 hours late, so
+    some days had no attempt at all between their sessions."""
+    harness.write_state(_quiet_state(last_session_run="2026-11-25", missed_sessions=["2026-11-27"]))
+    broker = CalendarBroker(PRICES, cash=100_000.0, sessions=NOVEMBER)
+    caplog.set_level(logging.WARNING, logger="paper_trade_common")
+
+    harness.run(broker, now=datetime(2026, 12, 3, 15, 0))
+
+    assert _markers(capsys.readouterr().out) == ["FULL_DAY_MARKET_CLOSED"]
+    assert "session(s) of 2026-11-30, 2026-12-01, 2026-12-02" in caplog.text
+    state = harness.state()
+    assert state["last_session_run"] == "2026-12-03"
+    assert "missed_sessions" not in state
+    # The run itself went on as any run in session does.
+    assert state["equity_history"]["2026-12-03"] == pytest.approx(100_000.0)
+
+
+def test_without_a_record_or_a_calendar_nothing_is_reported(harness, capsys):
+    after_close = datetime(2026, 11, 23, 21, 38)
+    # No run in session on record yet: unknown is not reported as missed.
+    harness.write_state(_quiet_state())
+    broker = CalendarBroker(PRICES, market_open=False, sessions=NOVEMBER)
+    harness.run(broker, now=after_close)
+    assert _markers(capsys.readouterr().out) == []
+    assert "missed_sessions" not in harness.state()
+    # A state from before last_session_run: its latest equity snapshot, which
+    # only a run in session writes, stands in for it.
+    harness.write_state(_quiet_state(equity_history={"2026-11-19": 1.0, "2026-11-20": 1.0}))
+    harness.run(broker, now=after_close)
+    assert _markers(capsys.readouterr().out) == ["FULL_DAY_MARKET_CLOSED"]
+    # A broker without a calendar (or one that fails) reports nothing.
+    harness.write_state(_quiet_state(last_session_run="2026-11-20"))
+    harness.run(FakeBroker(PRICES, market_open=False), now=after_close)
+    assert _markers(capsys.readouterr().out) == []
+    broken = CalendarBroker(PRICES, market_open=False, sessions=NOVEMBER)
+    broken.market_sessions = lambda start, end: (_ for _ in ()).throw(RuntimeError("calendar down"))
+    harness.run(broken, now=after_close)
+    assert _markers(capsys.readouterr().out) == []
+    assert "missed_sessions" not in harness.state()
 
 
 def test_stop_loss_sale_on_a_non_rebalance_day(harness, capsys, caplog):

@@ -196,6 +196,73 @@ def _validated_presplit_sales(sales: dict | None) -> dict:
     return result
 
 
+# Trade statuses in a state file's trade_history that moved shares.
+_EXECUTED_TRADE_STATUSES = frozenset({"filled", "partial_fill", "partial_fill_open"})
+
+
+def _state_trade_history(state_file) -> list:
+    """The ``trade_history`` of a book's state file; empty when unreadable."""
+    path = Path(state_file)
+    if not path.exists():
+        return []
+    try:
+        return list(json.loads(path.read_text()).get("trade_history") or [])
+    except (OSError, ValueError, AttributeError) as exc:
+        logger.warning("Could not read the trade history in %s: %s", path, exc)
+        return []
+
+
+def presplit_sales_of_this_account(
+    presplit_sales: dict | None,
+    trade_history=(),
+    filled_orders=(),
+) -> dict:
+    """The recorded pre-split sales this account's own records show it made.
+
+    A recorded sale credits a book only if that book sold the symbol that
+    New York day: a sell with shares filled in its state file's
+    ``trade_history`` (whose times are the runner's UTC clock), or one among
+    the account's closed orders from Alpaca.  The 2026-11-21 ledger gave the
+    multi-factor book the LightGBM account's BKNG sale, copied from a
+    multi-factor event log that has LightGBM's fills in it, and the
+    multi-factor dashboard read $12,628.80 too high.  An entry without such a
+    record is dropped with a warning.
+    """
+    recorded = _validated_presplit_sales(presplit_sales)
+    sold = set()
+    for batch in trade_history or ():
+        for trade in (batch or {}).get("trades") or ():
+            try:
+                qty = float(trade.get("qty") or 0)
+            except (TypeError, ValueError):
+                qty = 0.0
+            if (
+                str(trade.get("side", "")).lower() == "sell"
+                and trade.get("status") in _EXECUTED_TRADE_STATUSES
+                and qty > 0
+            ):
+                when = trade.get("time") or batch.get("date")
+                sold.add((str(trade.get("symbol", "")).upper(), _eastern_date(when)))
+    for order in filled_orders or ():
+        if str(_enum_value(order.side)).lower() == "sell" and float(order.filled_qty or 0) > 0:
+            when = _parse_timestamp(order.filled_at or order.submitted_at)
+            sold.add((str(order.symbol).upper(), _eastern_date(when)))
+
+    result = {}
+    for symbol, entries in recorded.items():
+        kept = [entry for entry in entries if (symbol, entry["date"]) in sold]
+        for entry in entries:
+            if entry not in kept:
+                logger.warning(
+                    "Split ledger: no sale of %s on %s in this account's own "
+                    "records; the recorded pre-split sale is not credited to it",
+                    symbol, entry["date"],
+                )
+        if kept:
+            result[symbol] = kept
+    return result
+
+
 def _split_sold_credit(
     filled_orders,
     cash_compensations: dict | None = None,
@@ -857,6 +924,12 @@ def _fetch_trades_from_alpaca(
         # Include partially filled and later-cancelled orders: actual shares
         # changed hands even when the terminal status is not "filled".
         filled_orders = [o for o in orders if float(o.filled_qty or 0) > 0]
+        # A recorded pre-split sale counts only for the account that made it.
+        split_presplit_sales = presplit_sales_of_this_account(
+            split_presplit_sales,
+            trade_history=_state_trade_history(state_file),
+            filled_orders=filled_orders,
+        )
         if since:
             filled_orders = [
                 o for o in filled_orders
@@ -1138,13 +1211,39 @@ def events_log_for_state(state_file: str) -> Path:
     return Path("logs/trade_events.jsonl")
 
 
+def _other_books_order_ids(state_file) -> set:
+    """Order ids the other books' state files record as theirs.
+
+    logs/trade_events_multi.jsonl has the LightGBM account's fills from
+    2026-04-28 to 09-08 and the trend account's of 09-17 in it (written
+    before the 2026-09-18 log split), and the event log carries no account
+    field; an order id another book's trade_history holds is that book's.
+    """
+    own = str(state_file).replace("\\", "/")
+    ids = set()
+    for other in _EVENTS_LOG_BY_STATE:
+        if other == own:
+            continue
+        for batch in _state_trade_history(other):
+            for trade in (batch or {}).get("trades") or ():
+                if trade.get("order_id"):
+                    ids.add(str(trade["order_id"]))
+    return ids
+
+
 def parse_local_trade_logs(state_file: str) -> dict:
-    """Fallback: parse local log files for trade history."""
+    """Fallback: parse local log files for trade history.
+
+    Fills the other books' state files record are left out, and so is a
+    rebalance whose fills were all theirs (see _other_books_order_ids).
+    """
     rebalances = []
 
     # Prefer the book-specific event log; legacy shared file is multi-only.
     events_file = events_log_for_state(state_file)
     if events_file.exists():
+        foreign_ids = _other_books_order_ids(state_file)
+        foreign_blocks = set()
         current = None
         for line in events_file.read_text().strip().split("\n"):
             if not line.strip():
@@ -1161,13 +1260,20 @@ def parse_local_trade_logs(state_file: str) -> dict:
                 }
                 rebalances.append(current)
             elif event.get("event") == "order_filled" and current is not None:
+                if str(event.get("order_id") or "") in foreign_ids:
+                    foreign_blocks.add(id(current))
+                    continue
                 current["trades"].append({
                     "symbol": event.get("symbol", ""),
                     "side": event.get("side", ""),
                     "quantity": event.get("quantity", 0),
                     "price": event.get("filled_price", 0),
-                    "slippage_bps": round(event.get("slippage_bps", 0), 2),
+                    "slippage_bps": round(event.get("slippage_bps") or 0, 2),
                 })
+        rebalances = [
+            reb for reb in rebalances
+            if reb["trades"] or id(reb) not in foreign_blocks
+        ]
 
     # Fallback to the strategy's state file
     state_path = Path(state_file)

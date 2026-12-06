@@ -2,27 +2,30 @@ name: Paper Trade Rebalance
 
 on:
   schedule:
-    # Five attempts a day; the first that finds the market open does the
-    # work, later ones are idempotent (last_rebalance, the daily tracker and
-    # the stop-loss state all persist) and exit at once.  GitHub's scheduler
-    # runs these jobs hours late: 2.5 to 5.3 hours in the week of
-    # 2026-09-17, then 3.7 to 8.8 hours measured from 10/08 to 10/21.  At
-    # those delays the old three slots (11:37, 12:37, 14:37 UTC) were not
-    # enough: one day in three the last slot landed after the 20:00 UTC
-    # close, and on 10/05 and 10/12 no slot landed in session at all.  The
-    # two earlier slots (09:37, 10:37) count on the delay to land
-    # mid-session; a run that arrives early just finds the market closed
-    # and exits, and the 14:37 slot is inside the session in both DST
-    # regimes even if it runs on time (open 13:30 UTC in summer, 14:30 UTC
-    # in winter).  The other two books run the same slots ten and twenty
-    # minutes later.  paper_trade_common.py counts the closed-market
-    # attempts of a day and prints FULL_DAY_MARKET_CLOSED on the fifth, so
-    # keep that count in step with the number of slots here.
-    - cron: '37 9 * * 1-5'
-    - cron: '37 10 * * 1-5'
-    - cron: '37 11 * * 1-5'
-    - cron: '37 12 * * 1-5'
-    - cron: '37 14 * * 1-5'
+    # Ten attempts each weekday, every other hour from 01:47 to 19:47 UTC;
+    # the first that finds the market open does the work, later ones are
+    # idempotent (last_rebalance, the daily tracker and the stop-loss state
+    # all persist) and exit at once.  GitHub's scheduler runs these jobs
+    # late, by an amount that changes from day to day but hardly within a
+    # day: 4 to 7 hours in late October 2026, 7 to 12 hours through
+    # November, 13 hours on 11-30 and 22 on 12-01, and one day's five runs
+    # in the first week of December never came.  No fixed window survives
+    # that: the five slots from 09:37 to
+    # 14:37 UTC that ran until 2026-12 left 11-23, 11-27, 11-30, 12-01 and
+    # 12-02 without a run in session, and slots only inside the session
+    # (14:47 to 19:47) would have reached it on 1 of the 25 days from 10-23
+    # to 11-27 at the delays measured then.  Slots two hours apart across
+    # the day put about three runs in the session at any delay from 0 to
+    # about 13 hours (replayed on the measured delays, the old slots put a
+    # run in session on 23 of those 25 days, these on all 25), and with no
+    # delay the 15:47, 17:47 and 19:47 runs are in session in winter
+    # (session 14:30 to 21:00 UTC) and the 13:47 to 19:47 ones in summer
+    # (13:30 to 20:00; the last with 13 minutes left).  An attempt that finds the market closed records nothing and
+    # only leaves a notice; paper_trade_common.py prints
+    # FULL_DAY_MARKET_CLOSED once for a New York trading session that ended
+    # with no run of this book in it, whatever the number of slots.  The
+    # LightGBM and earnings books use the same hours at :37 and :17.
+    - cron: '47 1,3,5,7,9,11,13,15,17,19 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -112,8 +115,9 @@ jobs:
       # the run list is where it gets noticed.  A traceback (stale data, a
       # held lock) still fails the step above, since that is a broken run,
       # not a quiet one.  paper_trade_common.py prints one marker line at
-      # each stand-down site: FULL_DAY_MARKET_CLOSED when every attempt of
-      # the day found the market closed, STAND_DOWN:<reason> for a
+      # each stand-down site: FULL_DAY_MARKET_CLOSED when a New York
+      # trading session ended with no run of this book finding the market
+      # open (once per session), STAND_DOWN:<reason> for a
       # drawdown-gate breach, orders left open by an earlier run, the
       # daily-loss kill-switch, missing broker quotes, a failed rebalance
       # trigger, a held name without usable price data (held_data_missing),
@@ -121,10 +125,10 @@ jobs:
       # an empty target while positions are held, too little of the session
       # left to send orders (near_close) or broker fills today that the
       # state does not record (state_behind_broker).  The grep below
-      # matches every reason (letters, digits, underscores).  A single early
-      # or late arrival that finds the market
-      # closed only warns too, since the other slots retry, and a quiet
-      # in-session run ("Not time to rebalance yet") stays silent.
+      # matches every reason (letters, digits, underscores).  An arrival
+      # that finds the market closed only leaves a notice, since the other
+      # slots retry, and a quiet in-session run ("Not time to rebalance
+      # yet") stays silent.
       - name: Flag a run that stood down
         run: |
           markers="$(grep -oE 'FULL_DAY_MARKET_CLOSED|STAND_DOWN:[A-Za-z0-9_]+' run.log | sort -u || true)"
@@ -137,8 +141,11 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          # Most slots land outside the session by design (see the schedule
+          # note above), so a closed market alone is a notice, not a warning;
+          # a session no run reached is the FULL_DAY_MARKET_CLOSED warning.
           if [ "${{ github.event_name }}" = "schedule" ] && grep -q "Market is closed" run.log; then
-            echo "::warning::Scheduled run landed outside market hours (scheduler delay); no stop-loss check or rebalance from this attempt, the other slots retry"
+            echo "::notice::Scheduled run landed outside market hours; no stop-loss check or rebalance from this attempt, the other slots retry"
             echo "Scheduled run at $(date -u +%H:%M) UTC found the market closed." >> "$GITHUB_STEP_SUMMARY"
           fi
 

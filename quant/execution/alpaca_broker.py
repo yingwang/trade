@@ -14,7 +14,7 @@ import logging
 import math
 import os
 import time
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -912,6 +912,34 @@ class AlpacaBroker(BaseBroker):
         except Exception as exc:
             logger.warning("Could not read the market close from the clock: %s", exc)
             return None
+
+    def market_sessions(self, start: date, end: date) -> list[tuple[str, pd.Timestamp]]:
+        """The exchange's trading sessions from ``start`` to ``end`` (New York
+        dates, both included) as ``(date, close in UTC)``, from the broker's
+        calendar: holidays are absent and an early close keeps its own time.
+        Errors propagate; the caller decides."""
+        client = self._client()
+        try:
+            from alpaca.trading.requests import GetCalendarRequest
+
+            days = client.get_calendar(GetCalendarRequest(start=start, end=end))
+        except ImportError:
+            days = client.get_calendar(start=start.isoformat(), end=end.isoformat())
+        sessions = []
+        for day in days or ():
+            session_date = pd.Timestamp(str(_attr(day, "date"))[:10]).date()
+            raw_close = _attr(day, "close")
+            if isinstance(raw_close, str) and len(raw_close) <= 5:
+                # Raw API data: "HH:MM" on the session's date.
+                close = pd.Timestamp(f"{session_date.isoformat()} {raw_close}")
+            else:
+                close = pd.Timestamp(raw_close)
+            if close.tzinfo is None:
+                # The calendar's times are New York's (alpaca-py's Calendar
+                # carries them as naive datetimes).
+                close = close.tz_localize(NY_TZ)
+            sessions.append((session_date.isoformat(), close.tz_convert("UTC")))
+        return sessions
 
     def todays_filled_client_ids(self, prefix: str = "qts-reba-") -> list[str]:
         """Client ids of today's (New York date) orders with a fill whose id

@@ -307,14 +307,22 @@ dashboard:
     multifactor: {}
     lgbm: {}
   # Sales of shares Alpaca still carried in pre-split units, recorded so the
-  # dashboard's missing-proceeds credit (24 x 3 x $175.40 = $12,628.80 per
-  # book) does not vanish when the order ages out of the newest 500 closed
-  # orders. Orders of the symbol up to the last recorded date are then read
-  # from here, not from Alpaca. Source: logs/trade_events_multi.jsonl and
-  # logs/paper_trade_lgbm_state.json, both filled 2026-04-28.
+  # dashboard's missing-proceeds credit (24 x 3 x $175.40 = $12,628.80) does
+  # not vanish when the order ages out of the newest 500 closed orders.
+  # Orders of the symbol up to the last recorded date are then read from
+  # here, not from Alpaca. List a sale only under the book whose own state
+  # file records it (trade_history, a filled sell of that symbol that New
+  # York day): the dashboard drops an entry without that record
+  # (site_common.presplit_sales_of_this_account). Source of the one sale:
+  # logs/paper_trade_lgbm_state.json, order 4eda4601, filled 2026-04-28.
+  # The multi-factor account never held BKNG. Its 2026-11-21 entry here was
+  # copied from logs/trade_events_multi.jsonl, which holds 101 LightGBM
+  # fills (2026-04-28 to 09-08) and 13 trend fills (09-17) since the
+  # 2026-09-18 log split; it overstated that dashboard by $12,628.80 from
+  # 2026-04-06 on. Do not read that log as the multi-factor account's
+  # record before 2026-09-23.
   split_presplit_sales:
-    multifactor:
-      BKNG: [{date: "2026-04-28", quantity: 3, price: 175.4}]
+    multifactor: {}
     lgbm:
       BKNG: [{date: "2026-04-28", quantity: 3, price: 175.4}]
 

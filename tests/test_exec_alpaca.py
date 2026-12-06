@@ -96,6 +96,46 @@ def test_minutes_to_close_reads_the_clock_and_is_none_when_unknown():
     assert _broker(TradingClient(clock=RuntimeError("clock down"))).minutes_to_close() is None
 
 
+def test_market_sessions_reads_the_calendar_in_new_york_time():
+    """The runner's missed-session check counts sessions on this calendar:
+    holidays absent, an early close at its own time, both DST regimes."""
+    from datetime import date
+
+    import pandas as pd
+    from alpaca.trading.models import Calendar
+
+    class CalendarClient(TradingClient):
+        def __init__(self, days):
+            super().__init__()
+            self.days = days
+            self.calendar_requests = []
+
+        def get_calendar(self, request=None, **kwargs):
+            self.calendar_requests.append(request if request is not None else kwargs)
+            return self.days
+
+    days = [
+        Calendar(date="2026-07-02", open="09:30", close="16:00"),   # EDT
+        Calendar(date="2026-11-25", open="09:30", close="16:00"),   # EST
+        Calendar(date="2026-11-27", open="09:30", close="13:00"),   # early close
+        {"date": "2026-11-30", "open": "09:30", "close": "16:00"},  # raw API data
+    ]
+    client = CalendarClient(days)
+    sessions = _broker(client).market_sessions(date(2026, 11, 20), date(2026, 12, 4))
+    assert sessions == [
+        ("2026-07-02", pd.Timestamp("2026-07-02 20:00", tz="UTC")),
+        ("2026-11-25", pd.Timestamp("2026-11-25 21:00", tz="UTC")),
+        ("2026-11-27", pd.Timestamp("2026-11-27 18:00", tz="UTC")),
+        ("2026-11-30", pd.Timestamp("2026-11-30 21:00", tz="UTC")),
+    ]
+    [request] = client.calendar_requests
+    assert (request.start, request.end) == (date(2026, 11, 20), date(2026, 12, 4))
+    failing = CalendarClient(None)
+    failing.get_calendar = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("calendar down"))
+    with pytest.raises(RuntimeError):
+        _broker(failing).market_sessions(date(2026, 11, 20), date(2026, 12, 4))
+
+
 def test_todays_filled_client_ids_keeps_filled_rebalance_orders_only():
     orders = [
         SimpleNamespace(client_order_id="qts-reba-" + "a" * 24, filled_qty="5"),

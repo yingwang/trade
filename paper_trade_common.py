@@ -36,9 +36,10 @@ import math
 import os
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -243,20 +244,88 @@ def check_portfolio_drawdown(
     return breached, current_dd, limit
 
 
-def note_market_closed(state: dict, state_file: Path) -> int:
-    """Count closed-market attempts for today; escalate after a full-day miss.
+NY_TZ = ZoneInfo("America/New_York")
+# How far back a live run looks for trading sessions that no run covered.
+MISSED_SESSION_LOOKBACK_DAYS = 14
 
-    Five scheduled attempts land each weekday (the cron slots in
-    .github/workflows/rebalance*.yml); hitting closed on the fifth (or more)
-    attempt means the book had no stop-loss / rebalance window.
+
+def last_session_run(state: dict) -> Optional[str]:
+    """New York date of this book's latest live run that found the market open.
+
+    ``last_session_run`` is recorded from 2026-12-06 on.  Before that, the
+    latest ``equity_history`` key stands in: every live run that finds the
+    market open records its equity there under the runner's UTC date, which
+    during the session is New York's date.
     """
-    today = datetime.now().strftime("%Y-%m-%d")
-    counts = dict(state.get("market_closed_attempts") or {})
-    counts = {d: n for d, n in counts.items() if d >= today}
-    counts[today] = int(counts.get(today, 0)) + 1
-    state["market_closed_attempts"] = counts
-    save_state(state_file, state)
-    return counts[today]
+    recorded = state.get("last_session_run")
+    if recorded:
+        return str(recorded)
+    history = state.get("equity_history") or {}
+    return max(history) if history else None
+
+
+def newly_missed_sessions(state: dict, broker, now: datetime) -> list[str]:
+    """Trading sessions (New York dates) that ended with no live run of this
+    book finding the market open, and that no earlier run reported.
+
+    The sessions come from the broker's calendar, so a holiday is not a
+    session, an early close ends its session early, and an attempt GitHub
+    delays past midnight UTC still counts against the session it missed
+    (the per-UTC-day counter this replaces warned on 11-24 2026, a day with
+    a run in session, and not on 11-23, 11-30 or 12-01, which had none).
+    With no record of an earlier run in session, or no calendar, nothing is
+    reported.
+    """
+    last = last_session_run(state)
+    if last is None or not hasattr(broker, "market_sessions"):
+        return []
+    today = now.astimezone(NY_TZ).date()
+    try:
+        start = max(
+            date.fromisoformat(str(last)[:10]) + timedelta(days=1),
+            today - timedelta(days=MISSED_SESSION_LOOKBACK_DAYS),
+        )
+    except ValueError:
+        return []
+    if start > today:
+        return []
+    try:
+        sessions = broker.market_sessions(start, today)
+    except Exception as exc:
+        logger.warning("Market calendar unavailable; missed sessions not checked: %s", exc)
+        return []
+    reported = set(state.get("missed_sessions") or [])
+    return sorted(
+        day for day, close in sessions
+        if day > last and close <= now and day not in reported
+    )
+
+
+def note_session_coverage(state: dict, now: datetime, market_open: bool,
+                          missed: list[str]) -> bool:
+    """Record a live run in the state's session coverage; True if it changed.
+
+    A run that finds the market open sets ``last_session_run`` to today's New
+    York date; ``missed_sessions`` keeps the sessions already reported until
+    then, so each is reported once.
+    """
+    changed = False
+    if "market_closed_attempts" in state:
+        # The per-UTC-day attempt counter this coverage record replaces.
+        state.pop("market_closed_attempts")
+        changed = True
+    if missed:
+        state["missed_sessions"] = sorted(set(state.get("missed_sessions") or []) | set(missed))
+        changed = True
+    if market_open:
+        today = now.astimezone(NY_TZ).date().isoformat()
+        if state.get("last_session_run") != today:
+            state["last_session_run"] = today
+            changed = True
+        # Every reported session lies before today and cannot be found again.
+        if state.pop("missed_sessions", None) is not None:
+            changed = True
+    return changed
 
 
 def acquire_lock(lock_file: Path) -> bool:
@@ -1333,6 +1402,58 @@ def run_main(profile: TradeProfile):
             "split_reconciled": state.get("split_reconciled") or {},
         }
 
+        # Market-closed gate for the whole live run: neither stop-loss sells
+        # nor rebalance orders should queue overnight on a holiday.  It comes
+        # before the split guard, so the attempts that land outside the
+        # session (most of the scheduled ones, see the workflows) fetch no
+        # data.  Each live run also keeps the book's session coverage on the
+        # New York trading calendar: a session that ended with no run of this
+        # book finding the market open is reported once, with
+        # FULL_DAY_MARKET_CLOSED, by the first run after it.
+        if not args.dry_run and hasattr(broker, "is_market_open"):
+            now = datetime.now(timezone.utc)
+            market_open = broker.is_market_open()
+            missed = newly_missed_sessions(state, broker, now)
+            if missed:
+                logger.error(
+                    "FULL_DAY_MARKET_CLOSED: no run of this book found the market "
+                    "open in the session(s) of %s; no stop-loss check or rebalance "
+                    "ran then",
+                    ", ".join(missed),
+                )
+                print("FULL_DAY_MARKET_CLOSED")
+            if note_session_coverage(state, now, market_open, missed):
+                save_state(profile.state_file, state)
+            if not market_open:
+                logger.warning(
+                    "Market is closed now (outside the session or a holiday) — "
+                    "skipping stop-loss check and rebalance; a later slot retries."
+                )
+                show_status(broker, profile.status_banner)
+                return
+        elif args.dry_run and hasattr(broker, "market_sessions"):
+            # A dry run records nothing, but reads the calendar the live check
+            # reads, so a preview on a branch exercises it.
+            now = datetime.now(timezone.utc)
+            today = now.astimezone(NY_TZ).date()
+            try:
+                window = broker.market_sessions(
+                    today - timedelta(days=MISSED_SESSION_LOOKBACK_DAYS), today
+                )
+                logger.info(
+                    "Session coverage (dry run, nothing recorded): last live run in "
+                    "session %s; sessions it would report as missed: %s; calendar "
+                    "%s",
+                    last_session_run(state),
+                    newly_missed_sessions(state, broker, now) or "none",
+                    ", ".join(
+                        f"{day} close {close.tz_convert(NY_TZ):%H:%M}"
+                        for day, close in window
+                    ) or "no sessions",
+                )
+            except Exception as exc:
+                logger.warning("Session coverage (dry run): calendar unavailable: %s", exc)
+
         # A known but unreconciled split can make order quantities wrong by the
         # split ratio.  Status-only runs remain available, but every trading
         # path fails closed before stop-loss or rebalance orders are built.
@@ -1343,30 +1464,6 @@ def run_main(profile: TradeProfile):
             rescale = broker.assert_corporate_actions_reconciled()
             if rescale and apply_split_rescales(state, rescale):
                 save_state(profile.state_file, state)
-
-        # Market-closed gate for the whole live run: neither stop-loss sells
-        # nor rebalance orders should queue overnight on a holiday.
-        if not args.dry_run and hasattr(broker, "is_market_open"):
-            if not broker.is_market_open():
-                attempts = note_market_closed(state, profile.state_file)
-                if attempts >= 5:
-                    # Every scheduled attempt of the day (five cron slots per
-                    # book) saw a closed market — escalate beyond a single
-                    # warning so the miss is visible: the workflow fails the
-                    # job on the marker printed below.
-                    logger.error(
-                        "FULL_DAY_MARKET_CLOSED: %s attempt(s) today found the "
-                        "market closed — no stop-loss check or rebalance ran",
-                        attempts,
-                    )
-                    print("FULL_DAY_MARKET_CLOSED")
-                else:
-                    logger.warning(
-                        "Market is closed today — skipping stop-loss check and "
-                        "rebalance. The next weekday run will retry."
-                    )
-                show_status(broker, profile.status_banner)
-                return
 
         # Portfolio max-drawdown (config risk.max_drawdown_limit) on every live
         # open-market run. Breach blocks new opens in run_rebalance; sells and

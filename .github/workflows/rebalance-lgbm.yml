@@ -2,13 +2,9 @@ name: Paper Trade Rebalance (LightGBM)
 
 on:
   schedule:
-    # The slots of rebalance.yml, ten minutes later (see the note there on
-    # scheduler delay); five attempts a day, each idempotent.
-    - cron: '47 9 * * 1-5'
-    - cron: '47 10 * * 1-5'
-    - cron: '47 11 * * 1-5'
-    - cron: '47 12 * * 1-5'
-    - cron: '47 14 * * 1-5'
+    # The hours of rebalance.yml at :37 (see the note there on scheduler
+    # delay); ten attempts each weekday, each idempotent.
+    - cron: '37 1,3,5,7,9,11,13,15,17,19 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -102,8 +98,9 @@ jobs:
       # the run list is where it gets noticed.  A traceback (stale data, a
       # held lock) still fails the step above, since that is a broken run,
       # not a quiet one.  paper_trade_common.py prints one marker line at
-      # each stand-down site: FULL_DAY_MARKET_CLOSED when every attempt of
-      # the day found the market closed, STAND_DOWN:<reason> for a
+      # each stand-down site: FULL_DAY_MARKET_CLOSED when a New York
+      # trading session ended with no run of this book finding the market
+      # open (once per session), STAND_DOWN:<reason> for a
       # drawdown-gate breach, orders left open by an earlier run, the
       # daily-loss kill-switch, missing broker quotes, a failed rebalance
       # trigger, a held name without usable price data (held_data_missing),
@@ -111,10 +108,10 @@ jobs:
       # an empty target while positions are held, too little of the session
       # left to send orders (near_close) or broker fills today that the
       # state does not record (state_behind_broker).  The grep below
-      # matches every reason (letters, digits, underscores).  A single early
-      # or late arrival that finds the market
-      # closed only warns too, since the other slots retry, and a quiet
-      # in-session run ("Not time to rebalance yet") stays silent.
+      # matches every reason (letters, digits, underscores).  An arrival
+      # that finds the market closed only leaves a notice, since the other
+      # slots retry, and a quiet in-session run ("Not time to rebalance
+      # yet") stays silent.
       - name: Flag a run that stood down
         run: |
           markers="$(grep -oE 'FULL_DAY_MARKET_CLOSED|STAND_DOWN:[A-Za-z0-9_]+' run.log | sort -u || true)"
@@ -127,8 +124,11 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          # Most slots land outside the session by design (see the schedule
+          # note above), so a closed market alone is a notice, not a warning;
+          # a session no run reached is the FULL_DAY_MARKET_CLOSED warning.
           if [ "${{ github.event_name }}" = "schedule" ] && grep -q "Market is closed" run.log; then
-            echo "::warning::Scheduled run landed outside market hours (scheduler delay); no stop-loss check or rebalance from this attempt, the other slots retry"
+            echo "::notice::Scheduled run landed outside market hours; no stop-loss check or rebalance from this attempt, the other slots retry"
             echo "Scheduled run at $(date -u +%H:%M) UTC found the market closed." >> "$GITHUB_STEP_SUMMARY"
           fi
 
