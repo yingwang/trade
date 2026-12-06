@@ -260,7 +260,8 @@ def _wait_for_sells(broker, expected: dict, timeout: float = 15.0) -> bool:
 def _print_target(banner: str, view: BookView, margin: dict, params: MomentumParams):
     sym = view.symbol
     target_value = view.effective_target * view.equity
-    shares = int(math.floor(max(0.0, target_value - view.other_value) / view.symbol_price + 1e-9))
+    # The holdings outside the book are sold before the buy, so the target is the whole gross.
+    shares = int(math.floor(max(0.0, target_value) / view.symbol_price + 1e-9))
     print(f"\n{'=' * 65}")
     print(f"  {banner}  |  Equity: ${view.equity:,.0f}")
     print(f"{'=' * 65}")
