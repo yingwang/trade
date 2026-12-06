@@ -23,6 +23,7 @@ site/data/
 site/lgbm/data/
 site/trend/data/
 site/earnings/data/
+site/momentum/data/
 
 # Logs and trading state (contains personal trading data).
 # State files and per-book trade event logs ARE tracked: the rebalance
@@ -34,10 +35,12 @@ logs/*
 !logs/paper_trade_lgbm_state.json
 !logs/paper_trade_trend_state.json
 !logs/paper_trade_earnings_state.json
+!logs/paper_trade_momentum_state.json
 !logs/trade_events_multi.jsonl
 !logs/trade_events_lgbm.jsonl
 !logs/trade_events_trend.jsonl
 !logs/trade_events_earnings.jsonl
+!logs/trade_events_momentum.jsonl
 # Legacy shared event log (pre book-split); keep readable if present.
 !logs/trade_events.jsonl
 *.log

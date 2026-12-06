@@ -151,7 +151,13 @@ class MarketData:
             index = pd.to_datetime(splits.index)
             if getattr(index, "tz", None) is not None:
                 index = index.tz_convert(None)
-            recent = [(ts, float(ratio)) for ts, ratio in zip(index, splits.values) if ts >= cutoff and ratio > 1]
+            # Reverse splits too (yfinance gives a 1-for-4 as 0.25): ETFs, the
+            # momentum book's only holding, consolidate their units more often
+            # than they split them, and stale units are as dangerous either way.
+            recent = [
+                (ts, float(ratio)) for ts, ratio in zip(index, splits.values)
+                if ts >= cutoff and ratio > 0 and ratio != 1
+            ]
             if not recent:
                 continue
             ts, ratio = max(recent)

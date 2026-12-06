@@ -22,6 +22,28 @@ def _market_date() -> date:
     return datetime.now(MARKET_TZ).date()
 
 
+# Reg-T overnight margin: long positions up to twice equity.
+MAX_REG_T_GROSS = 2.0
+
+
+def _scaled_limit(dollars: float, multiple: Optional[float], equity: Optional[float]) -> float:
+    """``dollars``, or ``multiple`` times ``equity`` when that is smaller.
+
+    Without a multiple, or without a finite positive equity to scale it by,
+    the dollar limit stands alone.
+    """
+    limit = float(dollars)
+    if multiple is None or equity is None:
+        return limit
+    try:
+        equity = float(equity)
+    except (TypeError, ValueError):
+        return limit
+    if not math.isfinite(equity) or equity <= 0:
+        return limit
+    return min(limit, float(multiple) * equity)
+
+
 @dataclass
 class SafetyConfig:
     """Configuration for pre-trade safety limits."""
@@ -43,6 +65,18 @@ class SafetyConfig:
     # Environment safety
     require_paper_mode: bool = True              # Block live trading unless explicitly disabled
 
+    # Limits scaled by the account (optional; None leaves the dollar limits
+    # above as the only ones).  When set, the effective limit is the smaller
+    # of the dollar limit and this multiple of the account's equity, so a
+    # scaled limit can only tighten a book's limits, never loosen them.  The
+    # momentum book sets them: its whole book is one ETF at about 1.3x
+    # equity, so a dollar limit sized for single stocks either blocks its
+    # normal orders or, raised to let them through, stops meaning anything
+    # as the account moves.
+    max_single_order_equity_multiple: Optional[float] = None
+    max_daily_trade_equity_multiple: Optional[float] = None
+    max_daily_loss_fraction: Optional[float] = None
+
     def __post_init__(self):
         positive_limits = {
             "max_single_order_value": self.max_single_order_value,
@@ -62,12 +96,52 @@ class SafetyConfig:
                 raise ValueError(f"Safety limit {name} must be positive and finite")
         if float(self.max_adv_fraction) > 1:
             raise ValueError("Safety limit max_adv_fraction must not exceed 1")
-        if float(self.max_position_pct_of_portfolio) > 1:
+        # A single position may exceed equity in a levered book (the momentum
+        # book holds one ETF at about 1.3x); Reg-T margin stops at 2x.
+        if float(self.max_position_pct_of_portfolio) > MAX_REG_T_GROSS:
             raise ValueError(
-                "Safety limit max_position_pct_of_portfolio must not exceed 1"
+                "Safety limit max_position_pct_of_portfolio must not exceed "
+                f"{MAX_REG_T_GROSS:g} (Reg-T overnight margin)"
             )
         if not isinstance(self.require_paper_mode, bool):
             raise ValueError("Safety limit require_paper_mode must be boolean")
+        for name in (
+            "max_single_order_equity_multiple",
+            "max_daily_trade_equity_multiple",
+            "max_daily_loss_fraction",
+        ):
+            raw_value = getattr(self, name)
+            if raw_value is None:
+                continue
+            if isinstance(raw_value, bool):
+                raise ValueError(f"Safety limit {name} must be numeric")
+            try:
+                value = float(raw_value)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Safety limit {name} must be numeric") from exc
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"Safety limit {name} must be positive and finite")
+            setattr(self, name, value)
+        if self.max_daily_loss_fraction is not None and self.max_daily_loss_fraction >= 1:
+            raise ValueError("Safety limit max_daily_loss_fraction must be below 1")
+
+    def single_order_limit(self, portfolio_value: float) -> float:
+        """The largest order value allowed for an account of this equity."""
+        return _scaled_limit(
+            self.max_single_order_value, self.max_single_order_equity_multiple, portfolio_value
+        )
+
+    def daily_trade_limit(self, portfolio_value: float) -> float:
+        """The most that may be traded in a day for an account of this equity."""
+        return _scaled_limit(
+            self.max_daily_trade_value, self.max_daily_trade_equity_multiple, portfolio_value
+        )
+
+    def daily_loss_limit(self, equity: Optional[float] = None) -> float:
+        """The day's loss that trips the kill-switch, given the equity the
+        day started with (``max_daily_loss_fraction`` of it, capped by
+        ``max_daily_loss``)."""
+        return _scaled_limit(self.max_daily_loss, self.max_daily_loss_fraction, equity)
 
     @classmethod
     def from_config(cls, config: dict) -> "SafetyConfig":
@@ -84,6 +158,9 @@ class SafetyConfig:
                 "max_position_pct_of_portfolio", 0.15
             ),
             require_paper_mode=safety.get("require_paper_mode", True),
+            max_single_order_equity_multiple=safety.get("max_single_order_equity_multiple"),
+            max_daily_trade_equity_multiple=safety.get("max_daily_trade_equity_multiple"),
+            max_daily_loss_fraction=safety.get("max_daily_loss_fraction"),
         )
 
 
@@ -265,12 +342,13 @@ class PreTradeCheck:
             logger.warning("SAFETY BLOCK: %s", reason)
             return False, reason
 
-        # 2. Single order value limit
+        # 2. Single order value limit (scaled by equity when the book asks)
+        max_order_value = self.config.single_order_limit(portfolio_value)
         if (not covered_exit and check_order_limits
-                and order_value > self.config.max_single_order_value):
+                and order_value > max_order_value):
             reason = (
                 f"Order value ${order_value:,.0f} exceeds max "
-                f"${self.config.max_single_order_value:,.0f} for {order.symbol}"
+                f"${max_order_value:,.0f} for {order.symbol}"
             )
             logger.warning("SAFETY BLOCK: %s", reason)
             return False, reason
@@ -285,12 +363,13 @@ class PreTradeCheck:
             logger.warning("SAFETY BLOCK: %s", reason)
             return False, reason
 
-        # 4. Daily cumulative value limit
+        # 4. Daily cumulative value limit (scaled by equity when the book asks)
         projected_daily = self.daily.total_value_traded + order_value
-        if not covered_exit and projected_daily > self.config.max_daily_trade_value:
+        max_daily_value = self.config.daily_trade_limit(portfolio_value)
+        if not covered_exit and projected_daily > max_daily_value:
             reason = (
                 f"Daily trade value would reach ${projected_daily:,.0f}, "
-                f"exceeding limit ${self.config.max_daily_trade_value:,.0f}"
+                f"exceeding limit ${max_daily_value:,.0f}"
             )
             logger.warning("SAFETY BLOCK: %s", reason)
             return False, reason
@@ -386,8 +465,15 @@ class PreTradeCheck:
         self.daily.reset_if_new_day()
         self.daily.orders_rejected += 1
 
-    def check_daily_loss_limit(self, unrealised_pnl: float = 0.0) -> tuple[bool, str]:
-        """Check if daily loss limit has been breached."""
+    def check_daily_loss_limit(
+        self, unrealised_pnl: float = 0.0, equity: Optional[float] = None
+    ) -> tuple[bool, str]:
+        """Check if daily loss limit has been breached.
+
+        ``equity`` is the equity the day started with; it only matters for a
+        book with ``max_daily_loss_fraction`` set, whose limit is that
+        fraction of it (capped by ``max_daily_loss``).
+        """
         self.daily.reset_if_new_day()
         try:
             unrealised_pnl = float(unrealised_pnl)
@@ -396,10 +482,11 @@ class PreTradeCheck:
         if not math.isfinite(unrealised_pnl):
             return False, "Daily P&L is not finite"
         total_pnl = self.daily.total_realised_pnl + unrealised_pnl
-        if total_pnl < -self.config.max_daily_loss:
+        limit = self.config.daily_loss_limit(equity)
+        if total_pnl < -limit:
             reason = (
                 f"Daily loss ${abs(total_pnl):,.0f} exceeds limit "
-                f"${self.config.max_daily_loss:,.0f}"
+                f"${limit:,.0f}"
             )
             logger.error("DAILY LOSS LIMIT BREACHED: %s", reason)
             return False, reason

@@ -832,6 +832,57 @@ def since_history(history: list[dict], since: str) -> list[dict]:
     return before[-1:] + [row for row in history if row["date"] >= since]
 
 
+def _rescaled_spy(rows: list[dict], spy_by_date: dict[str, float]) -> list[dict]:
+    """SPY on ``rows``' dates, scaled to start at their first equity."""
+    valid = [r for r in rows if r.get("equity") is not None and r.get("date") in spy_by_date]
+    if not valid or not spy_by_date[valid[0]["date"]]:
+        return []
+    scale = float(valid[0]["equity"]) / float(spy_by_date[valid[0]["date"]])
+    return [
+        {"date": r["date"], "equity": round(float(spy_by_date[r["date"]]) * scale, 2)}
+        for r in valid
+    ]
+
+
+def split_book_history(trades: dict, start: str | None) -> dict:
+    """One account's history cut where a new book took it over.
+
+    ``trades`` is fetch_trade_history's payload for the whole stretch the
+    page shows; ``start`` (YYYY-MM-DD) is the new book's first day, None
+    before it has traded.  The result is the new book's payload (its daily
+    equity from the close before ``start``, as ``since_history`` keeps it,
+    its fills from ``start``, SPY rescaled to its first row) with the stretch
+    before it under ``prior``: the earlier book's equity up to and including
+    that close, its SPY and its fills.  The two curves meet at that close.
+    Positions and the account are the account's now, whoever bought them.
+    """
+    history = [dict(row) for row in trades.get("portfolio_history") or []]
+    spy = {
+        row["date"]: row["equity"]
+        for row in trades.get("spy_history") or []
+        if row.get("equity") is not None and row.get("date")
+    }
+    rebalances = list(trades.get("rebalances") or [])
+    if start:
+        own = since_history(history, start)
+        before = [row for row in history if row["date"] < start]
+        own_fills = [r for r in rebalances if str(r.get("date", "")) >= start]
+        prior_fills = [r for r in rebalances if str(r.get("date", "")) < start]
+    else:
+        own, before, own_fills, prior_fills = [], history, [], rebalances
+    out = dict(trades)
+    out["portfolio_history"] = own
+    out["spy_history"] = _rescaled_spy(own, spy)
+    out["rebalances"] = own_fills
+    out["book_start"] = start
+    out["prior"] = {
+        "portfolio_history": before,
+        "spy_history": _rescaled_spy(before, spy),
+        "rebalances": prior_fills,
+    }
+    return out
+
+
 def _fetch_trades_from_alpaca(
     api_key,
     secret_key,
@@ -860,6 +911,12 @@ def _fetch_trades_from_alpaca(
             "cash": float(account.cash),
             "buying_power": float(account.buying_power),
         }
+        # Margin figures for the levered momentum page; other pages ignore them.
+        for name in ("regt_buying_power", "multiplier", "long_market_value"):
+            try:
+                account_info[name] = float(getattr(account, name))
+            except (AttributeError, TypeError, ValueError):
+                account_info[name] = None
 
         # Portfolio equity history (daily) for actual P&L tracking
         portfolio_history = []
@@ -1197,6 +1254,7 @@ _EVENTS_LOG_BY_STATE = {
     "logs/paper_trade_lgbm_state.json": "logs/trade_events_lgbm.jsonl",
     "logs/paper_trade_trend_state.json": "logs/trade_events_trend.jsonl",
     "logs/paper_trade_earnings_state.json": "logs/trade_events_earnings.jsonl",
+    "logs/paper_trade_momentum_state.json": "logs/trade_events_momentum.jsonl",
 }
 
 

@@ -63,11 +63,33 @@ def looks_presplit(
 ) -> bool:
     """Price-scale check for an unreconciled split position, used only when
     the runner has no record of its own for the position (see
-    ``classify_split_positions``)."""
+    ``classify_split_positions``).
 
-    if avg_entry_price <= 0 or current_price <= 0 or ratio <= 1:
+    A reverse split (``ratio`` below 1, as yfinance reports a 1-for-4 as
+    0.25, and as ETFs do more often than companies) is the mirror image: the
+    quote moves up by 1/ratio, so a stale average entry sits that far below
+    it, and the same threshold applies to the inverse ratio."""
+
+    if avg_entry_price <= 0 or current_price <= 0 or ratio <= 0 or ratio == 1:
         return False
+    if ratio < 1:
+        return current_price / avg_entry_price > presplit_threshold(1.0 / ratio)
     return avg_entry_price / current_price > presplit_threshold(ratio)
+
+
+def broker_adjusted(recorded_entry: float, broker_avg_entry: float, ratio: float) -> bool:
+    """Whether the broker moved a position opened before a split to the new
+    scale, judged from the runner's own entry price: the broker divides its
+    average entry by the ratio, the runner's record stays where it was, so
+    their quotient sits near ``ratio`` when the broker adjusted and near 1
+    when it did not.  The cut is the midpoint on a log scale, ``sqrt(ratio)``,
+    in either direction (above it for a split, below it for a reverse split).
+    """
+
+    quotient = recorded_entry / broker_avg_entry
+    if ratio > 1:
+        return quotient > math.sqrt(ratio)
+    return quotient < math.sqrt(ratio)
 
 
 def _parse_day(value) -> date | None:
@@ -97,7 +119,10 @@ def classify_split_positions(
     move).  Such a position is returned in ``rescale``: its stop-loss base is
     still on the old scale and must be divided by the ratio once, after which
     ``reconciled`` (symbol to the first adjusted session already applied)
-    marks it done.  Without a record the price-scale test applies.
+    marks it done.  Without a record the price-scale test applies.  A
+    reverse split (ratio below 1) is judged the same way with the comparisons
+    mirrored (``broker_adjusted``, ``looks_presplit``); the guard does not
+    care whether the holding is a company's stock or an ETF.
     """
 
     today = as_of or date.today()
@@ -113,6 +138,13 @@ def classify_split_positions(
         symbol = str(raw.get("symbol", "")).upper()
         split = table.get(symbol)
         if split is None or today < split.first_adjusted_session:
+            continue
+        try:
+            ratio = float(split.ratio)
+        except (TypeError, ValueError):
+            ratio = float("nan")
+        if not math.isfinite(ratio) or ratio <= 0 or ratio == 1:
+            # Not a change of units; nothing for the guard to check.
             continue
         try:
             qty = abs(float(raw.get("qty", 0) or 0))
@@ -150,12 +182,12 @@ def classify_split_positions(
         except (TypeError, ValueError):
             recorded = 0.0
         if math.isfinite(recorded) and recorded > 0:
-            if recorded / avg_entry > math.sqrt(split.ratio):
+            if broker_adjusted(recorded, avg_entry, ratio):
                 rescale[symbol] = split
             else:
                 unresolved.append(split)
             continue
-        if looks_presplit(avg_entry, current, split.ratio):
+        if looks_presplit(avg_entry, current, ratio):
             unresolved.append(split)
     return unresolved, rescale
 

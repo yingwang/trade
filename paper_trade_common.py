@@ -91,6 +91,19 @@ class TradeProfile:
     # with a re-entry cooldown can note what left on a stop before the state
     # is saved.
     record_stop_exits: Optional[Callable[[object, dict, list], None]] = None
+    # Optional (state, now in UTC) -> reason.  When set it replaces the
+    # anchored N-session calendar (portfolio.rebalance_frequency_days) as the
+    # book's schedule; a reason means a rebalance is due today, None that it
+    # is not (rebalance_trigger is still asked).  The momentum book's first
+    # run and its quarterly alignment come from here.
+    scheduled_due: Optional[Callable[[dict, datetime], Optional[str]]] = None
+    # Optional replacement for run_rebalance: same keyword arguments, same
+    # (filled, target_weights) contract.  The momentum book sizes its buy
+    # after its sells have filled, from the account's buying power.
+    execute_rebalance: Optional[Callable[..., tuple]] = None
+    # False: no max-drawdown gate for this book (the momentum book holds
+    # through drawdowns by design).  The other books keep theirs unchanged.
+    drawdown_gate: bool = True
 
 
 def setup_logging(log_prefix: str):
@@ -1376,7 +1389,9 @@ def run_main(profile: TradeProfile):
 
     try:
         state = load_state(profile.state_file)
-        freq = config["portfolio"]["rebalance_frequency_days"]
+        # A book with its own schedule (profile.scheduled_due) need not carry
+        # the anchored calendar's frequency.
+        freq = (config.get("portfolio") or {}).get("rebalance_frequency_days")
 
         # Resume today's cumulative safety counters on same-day re-runs
         if not args.dry_run and state.get("daily_tracker"):
@@ -1470,7 +1485,9 @@ def run_main(profile: TradeProfile):
         # stop-losses still de-risk.
         drawdown_breached = False
         drawdown_info = None
-        if not args.dry_run:
+        if not args.dry_run and not profile.drawdown_gate:
+            logger.info("No drawdown gate for this book (%s)", profile.name)
+        elif not args.dry_run:
             try:
                 equity_now = float(broker.get_portfolio_value())
                 drawdown_breached, current_dd, dd_limit = check_portfolio_drawdown(
@@ -1539,7 +1556,13 @@ def run_main(profile: TradeProfile):
 
         # Check if rebalance is due, on the backtest's fixed schedule
         anchor = config.get("backtest", {}).get("rebalance_anchor_date")
-        due = args.force or should_rebalance(state, freq, anchor=anchor)
+        if profile.scheduled_due is not None:
+            scheduled = profile.scheduled_due(state, datetime.now(timezone.utc))
+            if scheduled:
+                logger.info("Rebalance due: %s", scheduled)
+            due = bool(args.force or scheduled)
+        else:
+            due = args.force or should_rebalance(state, freq, anchor=anchor)
         if not due and profile.rebalance_trigger is not None:
             # Between scheduled dates a strategy may still need to act today
             # (a trailing stop, a regime cut). It says so here, once, from the
@@ -1555,14 +1578,20 @@ def run_main(profile: TradeProfile):
                 logger.warning("Unscheduled rebalance today: %s", reason)
                 due = True
         if not due:
-            days_since = (
-                datetime.now()
-                - datetime.fromisoformat(state["last_rebalance"])
-            ).days
-            print(
-                f"  Not time to rebalance yet ({days_since} days since last, "
-                f"target is {freq} trading days). Use --force to override."
-            )
+            if profile.scheduled_due is not None:
+                print(
+                    "  Not time to rebalance yet (no scheduled date due and the "
+                    "trigger found nothing to do). Use --force to override."
+                )
+            else:
+                days_since = (
+                    datetime.now()
+                    - datetime.fromisoformat(state["last_rebalance"])
+                ).days
+                print(
+                    f"  Not time to rebalance yet ({days_since} days since last, "
+                    f"target is {freq} trading days). Use --force to override."
+                )
             if not args.dry_run:
                 _persist_daily_tracker(profile, broker, state)
             show_status(broker, profile.status_banner)
@@ -1654,7 +1683,8 @@ def run_main(profile: TradeProfile):
             profile.portfolio_context(state) if profile.portfolio_context else {}
         )
 
-        filled, target_weights = run_rebalance(
+        executor = profile.execute_rebalance or run_rebalance
+        filled, target_weights = executor(
             strategy, broker, config, dry_run=args.dry_run,
             banner=profile.portfolio_banner,
             prev_scores=prev_scores,

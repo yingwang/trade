@@ -1,27 +1,38 @@
-name: Paper Trade Rebalance (Earnings)
+name: Paper Trade Rebalance (Earnings, retired)
 
+# Retired 2026-12: the owner replaced the earnings book with the momentum
+# book (rebalance-momentum.yml, paper_trade_momentum.py), which trades this
+# same Alpaca paper account from its first run on main.  There is no
+# schedule, and a live run is refused below: two books must never trade one
+# account.  The workflow stays for manual dry runs and status checks.
+#
+# book: momentum runs paper_trade_momentum.py instead, dry run or status
+# only.  GitHub dispatches only workflows that exist on the default branch,
+# so before rebalance-momentum.yml is on main this is the way to preview the
+# momentum book from a branch:
+#   gh workflow run rebalance-earnings.yml --ref <branch> \
+#     -f mode=dry-run-force -f book=momentum
 on:
-  schedule:
-    # The hours of rebalance.yml at :17 (see the note there on scheduler
-    # delay); ten attempts each weekday, each idempotent. Every weekday,
-    # although the book only trades every five sessions: a run on another day
-    # records the account and exits.  The earliest minute of the three books,
-    # because this one spends about five minutes on Yahoo's earnings calendar
-    # before it can trade, and a run with under ten minutes of the session
-    # left stands down (near_close).
-    - cron: '17 1,3,5,7,9,11,13,15,17,19 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Run mode'
+        description: 'Run mode (live is refused: the book is retired)'
         required: true
-        default: 'live'
+        default: 'dry-run'
         type: choice
         options:
           - live
           - dry-run
           - dry-run-force
           - status
+      book:
+        description: 'Which book to preview on this account'
+        required: true
+        default: 'earnings'
+        type: choice
+        options:
+          - earnings
+          - momentum
 
 permissions:
   contents: write
@@ -71,6 +82,10 @@ jobs:
           else
             MODE="live"
           fi
+          if [ "$MODE" = "live" ]; then
+            echo "The earnings book is retired (2026-12); its account belongs to the momentum book (rebalance-momentum.yml)" >&2
+            exit 2
+          fi
           if [ "$MODE" = "live" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "Live paper trading is allowed only from main; got $GITHUB_REF" >&2
             exit 2
@@ -84,40 +99,38 @@ jobs:
             *)             echo "args="                  >> "$GITHUB_OUTPUT" ;;
           esac
 
-      # The earnings book trades the paper account the trend book had: the
-      # owner retired the trend book on 2026-10-22 as the lowest actual
-      # paper return of the three (100,000 on 2026-09-17, 92,707 on 10/22),
-      # and rebalance-trend.yml is disabled and refuses live runs.  Its keys
-      # are ALPACA_TREND_* or, as the trend workflow read them, the legacy
-      # ALPACA_CLAUDE_*.  Scheduled runs start on 2026-10-23, the date the
-      # owner was told the first order would go in; a manual dry run works
-      # before that.  Without keys the run stands down with a warning (no
-      # failure mail, per the owner) rather than let the script trace back.
+      # The account the trend book had and the earnings book traded from
+      # 2026-10-23, now the momentum book's.  Its keys are ALPACA_TREND_* or,
+      # as the trend workflow read them, the legacy ALPACA_CLAUDE_*.
       - name: Check the account keys are configured
         id: keys
         env:
           ALPACA_EARNINGS_API_KEY: ${{ secrets.ALPACA_TREND_API_KEY || secrets.ALPACA_CLAUDE_API_KEY }}
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [[ "$(date -u +%F)" < "2026-10-23" ]]; then
-            echo "::notice::The earnings book takes over the trend account on 2026-10-23; scheduled runs wait until then"
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$ALPACA_EARNINGS_API_KEY" ]; then
-            echo "::warning::Earnings account keys missing (the trend account's ALPACA_TREND_* or ALPACA_CLAUDE_*); standing down"
-            echo "STAND_DOWN:missing_keys at $(date -u +%H:%M) UTC: earnings account keys are not configured" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$ALPACA_EARNINGS_API_KEY" ]; then
+            echo "::warning::Account keys missing (the trend account's ALPACA_TREND_* or ALPACA_CLAUDE_*); standing down"
+            echo "STAND_DOWN:missing_keys at $(date -u +%H:%M) UTC: account keys are not configured" >> "$GITHUB_STEP_SUMMARY"
             echo "present=false" >> "$GITHUB_OUTPUT"
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run paper_trade_earnings.py
+      - name: Run the book's entry point (dry run or status)
         if: steps.keys.outputs.present == 'true'
         run: |
           set -o pipefail
-          python paper_trade_earnings.py ${{ steps.flags.outputs.args }} 2>&1 | tee run.log
+          if [ "${{ github.event.inputs.book }}" = "momentum" ]; then
+            script=paper_trade_momentum.py
+          else
+            script=paper_trade_earnings.py
+          fi
+          python "$script" ${{ steps.flags.outputs.args }} 2>&1 | tee run.log
         env:
           PYTHONPATH: .
           ALPACA_EARNINGS_API_KEY: ${{ secrets.ALPACA_TREND_API_KEY || secrets.ALPACA_CLAUDE_API_KEY }}
           ALPACA_EARNINGS_SECRET_KEY: ${{ secrets.ALPACA_TREND_SECRET_KEY || secrets.ALPACA_CLAUDE_SECRET_KEY }}
+          ALPACA_MOMENTUM_API_KEY: ${{ secrets.ALPACA_TREND_API_KEY || secrets.ALPACA_CLAUDE_API_KEY }}
+          ALPACA_MOMENTUM_SECRET_KEY: ${{ secrets.ALPACA_TREND_SECRET_KEY || secrets.ALPACA_CLAUDE_SECRET_KEY }}
 
       # A run that could not do its job is marked, not failed: the owner
       # asked for no failure mail (2026-10-22), so a stand-down shows as a

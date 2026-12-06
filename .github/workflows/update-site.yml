@@ -10,9 +10,9 @@
       paths:
         - 'generate_site.py'
         - 'generate_site_lgbm.py'
-        - 'generate_site_earnings.py'
+        - 'generate_site_momentum.py'
         - 'site_common.py'
-        - 'config_earnings.yaml'
+        - 'config_momentum.yaml'
         - 'site/**'
         - 'quant/**'
         - 'config.yaml'
@@ -48,18 +48,40 @@
             PYTHONPATH: .
             ALPACA_LGBM_API_KEY: ${{ secrets.ALPACA_LGBM_API_KEY }}
             ALPACA_LGBM_SECRET_KEY: ${{ secrets.ALPACA_LGBM_SECRET_KEY }}
-        # The earnings book, on the paper account the trend book had until
-        # 2026-10-22 (the trend page is retired and no longer generated).
+        # The momentum book, on the paper account the earnings book had from
+        # 2026-10-23 to 2026-12 (and the trend book before it): its page
+        # starts at its first fill and shows the earnings stretch before it
+        # as a separate, labelled curve.
         - run: |
-            if [ -z "$ALPACA_EARNINGS_API_KEY" ]; then
-              echo "::warning::earnings account keys not set; earnings dashboard not generated"
+            if [ -z "$ALPACA_MOMENTUM_API_KEY" ]; then
+              echo "::warning::momentum account keys not set; momentum dashboard not generated"
             else
-              python generate_site_earnings.py
+              python generate_site_momentum.py
             fi
           env:
             PYTHONPATH: .
-            ALPACA_EARNINGS_API_KEY: ${{ secrets.ALPACA_TREND_API_KEY || secrets.ALPACA_CLAUDE_API_KEY }}
-            ALPACA_EARNINGS_SECRET_KEY: ${{ secrets.ALPACA_TREND_SECRET_KEY || secrets.ALPACA_CLAUDE_SECRET_KEY }}
+            ALPACA_MOMENTUM_API_KEY: ${{ secrets.ALPACA_TREND_API_KEY || secrets.ALPACA_CLAUDE_API_KEY }}
+            ALPACA_MOMENTUM_SECRET_KEY: ${{ secrets.ALPACA_TREND_SECRET_KEY || secrets.ALPACA_CLAUDE_SECRET_KEY }}
+        # The earnings book was retired in 2026-12 and its page is a static
+        # archive: generate_site_earnings.py no longer runs (it re-ran a
+        # backtest from 2010 over about 650 names every night, and would now
+        # read the momentum book's trades from the shared account).  The
+        # deploy below replaces gh-pages with ./site (force_orphan), so the
+        # last published data files are carried over from gh-pages here.  A
+        # failed fetch fails the job before the deploy, so the archive is
+        # never replaced by an empty page; a file gh-pages does not have is
+        # only a warning.
+        - name: Carry the archived earnings page data forward
+          run: |
+            mkdir -p site/earnings/data
+            git fetch --no-tags --depth=1 origin gh-pages
+            for f in portfolio backtest trades attribution; do
+              if git cat-file -e "FETCH_HEAD:earnings/data/$f.json" 2>/dev/null; then
+                git show "FETCH_HEAD:earnings/data/$f.json" > "site/earnings/data/$f.json"
+              else
+                echo "::warning::earnings/data/$f.json is not on gh-pages; the archived page goes without it"
+              fi
+            done
         - uses: peaceiris/actions-gh-pages@329bcc8f12caed2cefe5a5b80781499a6f3b361b # v4
           with:
             github_token: ${{ secrets.GITHUB_TOKEN }}

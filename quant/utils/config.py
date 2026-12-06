@@ -140,10 +140,135 @@ def _validate_earnings(earnings, max_leverage: float) -> None:
                 raise ValueError(f"earnings.regime_caps[{lights}] must be null or >= 0")
 
 
+MOMENTUM_KEYS = frozenset({
+    "symbol", "gross_target", "rebalance_band", "quarterly_alignment", "buying_power_buffer",
+})
+# Reg-T overnight margin: a long book may carry up to twice its equity.
+MOMENTUM_MAX_GROSS = 2.0
+
+
+def _validate_momentum_book(config: dict) -> dict:
+    """config_momentum.yaml: one ETF at a fixed gross exposure.
+
+    The factor books' sections (signals, the optimizer's portfolio keys,
+    sector tables) mean nothing to this book and are not asked for; what is
+    checked is what the runner, the safety layer and the dashboard read.
+    """
+    required = {"momentum", "universe", "data", "risk", "backtest", "safety"}
+    missing = required - set(config)
+    if missing:
+        raise ValueError(f"Momentum configuration is missing sections: {sorted(missing)}")
+
+    momentum = config["momentum"]
+    if not isinstance(momentum, dict):
+        raise ValueError("momentum must be a mapping")
+    unknown = sorted(str(key) for key in set(momentum) - MOMENTUM_KEYS)
+    if unknown:
+        raise ValueError(f"momentum has unknown key(s) {unknown}")
+    symbol = momentum.get("symbol")
+    if not isinstance(symbol, str) or not symbol.strip():
+        raise ValueError("momentum.symbol must be a ticker string")
+    gross = _number(momentum, "gross_target", minimum=0, maximum=MOMENTUM_MAX_GROSS)
+    if gross <= 0:
+        raise ValueError("momentum.gross_target must be positive")
+    band = _number(momentum, "rebalance_band", minimum=0)
+    if band <= 0 or band >= gross:
+        raise ValueError("momentum.rebalance_band must be positive and below gross_target")
+    if not isinstance(momentum.get("quarterly_alignment", True), bool):
+        raise ValueError("momentum.quarterly_alignment must be true or false")
+    if "buying_power_buffer" in momentum:
+        _number(momentum, "buying_power_buffer", minimum=0, maximum=0.2)
+
+    universe = config["universe"]
+    symbols = universe.get("symbols") if isinstance(universe, dict) else None
+    benchmark = universe.get("benchmark") if isinstance(universe, dict) else None
+    if (
+        not isinstance(symbols, list) or not symbols
+        or any(not isinstance(s, str) or not s.strip() for s in symbols)
+    ):
+        raise ValueError("universe.symbols must be a non-empty list of ticker strings")
+    normalized = {s.strip().upper() for s in symbols}
+    if symbol.strip().upper() not in normalized:
+        raise ValueError("momentum.symbol must be listed in universe.symbols")
+    if not isinstance(benchmark, str) or not benchmark.strip():
+        raise ValueError("universe.benchmark must be a ticker string")
+    if benchmark.strip().upper() in normalized:
+        raise ValueError("universe.benchmark must not also appear in universe.symbols")
+
+    data = config["data"]
+    _number(data, "lookback_years", minimum=1)
+    if not isinstance(data.get("frequency"), str) or not data["frequency"].strip():
+        raise ValueError("data.frequency must be a non-empty string")
+
+    portfolio = config.get("portfolio") or {}
+    if "min_trade_notional_usd" in portfolio:
+        _number(portfolio, "min_trade_notional_usd", minimum=0)
+    if "min_trade_fraction" in portfolio:
+        _number(portfolio, "min_trade_fraction", minimum=0, maximum=1)
+
+    risk = config["risk"]
+    if _number(risk, "stop_loss_pct", minimum=0, maximum=1) != 0:
+        raise ValueError("risk.stop_loss_pct must be 0: the momentum book has no fixed stop")
+    if "max_drawdown_limit" in risk:
+        raise ValueError(
+            "risk.max_drawdown_limit has no effect on the momentum book (it runs no "
+            "drawdown gate); remove it rather than imply a limit"
+        )
+
+    execution = config.get("execution") or {}
+    if "min_minutes_to_close" in execution:
+        _number(execution, "min_minutes_to_close", minimum=0)
+
+    # The safety layer must let the book's own orders through: one position
+    # of gross_target plus the band, and a purchase of gross_target times
+    # equity on the day of the switch.
+    from quant.execution.safety import SafetyConfig
+
+    safety = SafetyConfig.from_config(config)
+    if safety.max_position_pct_of_portfolio < gross + band:
+        raise ValueError(
+            "safety.max_position_pct_of_portfolio must be at least "
+            "momentum.gross_target + rebalance_band"
+        )
+    if (safety.max_single_order_equity_multiple is not None
+            and safety.max_single_order_equity_multiple < gross):
+        raise ValueError(
+            "safety.max_single_order_equity_multiple must be at least momentum.gross_target"
+        )
+    if (safety.max_daily_trade_equity_multiple is not None
+            and safety.max_daily_trade_equity_multiple < gross):
+        raise ValueError(
+            "safety.max_daily_trade_equity_multiple must be at least momentum.gross_target"
+        )
+
+    backtest = config["backtest"]
+    if _number(backtest, "initial_capital", minimum=0) <= 0:
+        raise ValueError("backtest.initial_capital must be positive")
+    for key in ("commission_bps", "slippage_bps", "margin_annual_rate"):
+        _number(backtest, key, minimum=0)
+    day_count = _number(backtest, "margin_day_count", minimum=1)
+    if day_count not in (360.0, 365.0):
+        raise ValueError("backtest.margin_day_count must be 360 or 365")
+    if _number(backtest, "risk_free_rate") <= -1:
+        raise ValueError("backtest.risk_free_rate must be greater than -1")
+    start = datetime.fromisoformat(str(backtest["start_date"]))
+    end_raw = backtest.get("end_date")
+    if end_raw is not None and datetime.fromisoformat(str(end_raw)) < start:
+        raise ValueError("backtest.end_date must not precede start_date")
+
+    dashboard = config.get("dashboard") or {}
+    if dashboard.get("prior_since") is not None:
+        datetime.fromisoformat(str(dashboard["prior_since"]))
+    return config
+
+
 def validate_config(config: dict) -> dict:
     """Validate risk-critical configuration before any data or orders run."""
     if not isinstance(config, dict):
         raise ValueError("Configuration root must be a mapping")
+    if config.get("momentum") is not None:
+        # The momentum book (config_momentum.yaml) has its own shape.
+        return _validate_momentum_book(config)
     required = {"universe", "data", "signals", "portfolio", "risk", "backtest"}
     missing = required - set(config)
     if missing:

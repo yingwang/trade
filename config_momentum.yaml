@@ -1,0 +1,84 @@
+# The momentum book (quant/momentum_strategy.py, paper_trade_momentum.py).
+#
+# SPMO, the S&P 500 momentum ETF, held at a fixed 1.3x gross exposure on
+# margin, for good: no timing, no stop, no moving average, no drawdown gate.
+# The owner chose it in December 2026 for the Alpaca paper account the
+# earnings book had from 2026-10-23 (and the trend book before that), after
+# the research of 2026-12-06: on this exposure the 200-day average and
+# volatility targeting, alone or together, lost to holding the same exposure
+# throughout (research/index_timing.py, run 47659862608), and the earnings
+# signals trailed their own universe by about 1.6 points a year over
+# 2007-2022 (research/ear_study.py, run 47660146675), the earnings book being
+# also the weakest of the three on paper.
+#
+# Risk accepted with it: SPMO at 1.5x fell about 44% from its peak in the
+# backtest since 2016; 1.3x falls less, in the same places.
+#
+# The validator (quant/utils/config.py, _validate_momentum_book) checks this
+# file on its own terms: the factor books' signals/portfolio sections do not
+# apply to it and are not required.
+
+momentum:
+  symbol: SPMO
+  gross_target: 1.3             # long market value over equity; the rest is a margin loan
+  rebalance_band: 0.10          # trade only when the gross exposure leaves 1.2x-1.4x ...
+  quarterly_alignment: true     # ... or on the first session of a calendar quarter
+  buying_power_buffer: 0.02     # held back from buying power and the overnight 2x limit when sizing a buy
+
+universe:
+  symbols: ["SPMO"]             # what MarketData downloads (split history, volume); the book holds only momentum.symbol
+  benchmark: SPY
+
+data:
+  lookback_years: 1
+  frequency: 1d
+
+portfolio:
+  # Same floor as the other books: an order under the larger of these is not sent.
+  min_trade_notional_usd: 300
+  min_trade_fraction: 0.0025
+
+risk:
+  stop_loss_pct: 0.0            # no fixed stop (the runner reads 0 as off)
+
+execution:
+  min_minutes_to_close: 10
+
+# Limits for a book that is one ETF at about 1.3x equity.  The other books'
+# dollar limits (one order $50-60k, the day's loss $25k) were set for 25 or 12
+# stocks: the switch alone buys about 1.3x equity of SPMO in one order (about
+# $113k on $87k), and every later rebalance is a single order too.  The
+# equity multiples below are the binding limits; the dollar figures are only a
+# ceiling well above them (the effective limit is the smaller of the two).
+safety:
+  max_single_order_value: 500000
+  max_single_order_equity_multiple: 1.5   # the switch buys 1.3x; anything past 1.5x is a sizing error (units, a split)
+  max_single_order_shares: 20000
+  max_daily_trade_value: 1000000
+  max_daily_trade_equity_multiple: 3.5    # the switch day trades about 2.3x (sell 1.0x of stocks, buy 1.3x)
+  max_daily_loss: 1000000
+  max_daily_loss_fraction: 0.08           # 8% of the day's opening equity (about a 6% SPMO day at 1.3x): purchases held back, sales go through
+  max_adv_fraction: 0.01
+  min_price: 1.0
+  max_position_pct_of_portfolio: 1.5      # one position at 1.3x of equity plus the band
+  require_paper_mode: true
+
+backtest:
+  # SPMO began trading on 2015-10-09; the dashboard's curves start at its
+  # first close.
+  start_date: "2015-10-01"
+  end_date: null
+  initial_capital: 100000
+  commission_bps: 5             # each way
+  slippage_bps: 5               # each way, on top of the commission
+  margin_annual_rate: 0.065     # on the negative cash balance ...
+  margin_day_count: 360         # ... per calendar day, rate / 360
+  risk_free_rate: 0.04          # Sharpe, as on the other pages
+
+dashboard:
+  # The account's earlier book: the page shows the earnings book's stretch
+  # (from its takeover on this date to the switch) as a separate, labelled
+  # curve before the momentum book's own.  The momentum book's start is the
+  # day of its first fill (from logs/paper_trade_momentum_state.json).
+  prior_book: earnings
+  prior_since: "2026-10-23"

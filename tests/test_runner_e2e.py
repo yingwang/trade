@@ -34,9 +34,12 @@ from quant.execution.safety import PreTradeCheck, SafetyConfig
 from quant.utils.config import load_config
 
 REPO = Path(__file__).resolve().parents[1]
-# The three live books, and the retired trend workflow, which still greps
-# its run.log when dispatched for a dry run.
-WORKFLOWS = ("rebalance.yml", "rebalance-lgbm.yml", "rebalance-earnings.yml", "rebalance-trend.yml")
+# The three live books, and the retired trend and earnings workflows, which
+# still grep their run.log when dispatched for a dry run.
+WORKFLOWS = (
+    "rebalance.yml", "rebalance-lgbm.yml", "rebalance-momentum.yml",
+    "rebalance-earnings.yml", "rebalance-trend.yml",
+)
 
 # A Monday afternoon, in session.  The anchored 21-business-day schedule
 # from 2000-01-03 has 2026-09-23 as the last scheduled date on or before it

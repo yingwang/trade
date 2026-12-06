@@ -20,11 +20,11 @@ contributions add exactly to geometric active return.
 
 ## How we decide / 我们怎么做决策
 
-**Capital stance: paper only.** Line roles: Multi-Factor = **Candidate**; LightGBM = **Research** (paper orders, not a Candidate); Earnings Book = **Candidate** (on the former trend account from 2026-10-23); Trend = **Retired** 2026-10-22 (lowest actual paper return of the three, its account handed to the earnings book).
+**Capital stance: paper only.** Line roles: Multi-Factor = **Candidate**; LightGBM = **Research** (paper orders, not a Candidate); Momentum Book = **Candidate** (SPMO at 1.3x, on the former earnings account from 2026-12); Earnings Book = **Retired** 2026-12 (its account handed to the momentum book); Trend = **Retired** 2026-10-22 (lowest actual paper return of the three, its account handed to the earnings book).
 
 Weekly decisions use paper-window alpha + attribution, execution health, model diagnostics, and written keep/cut/hold — **not** vanity long-window Sharpe. Full contract: [`docs/HOW_WE_DECIDE.md`](docs/HOW_WE_DECIDE.md). Stop gates: [`docs/STOP_CONDITIONS.md`](docs/STOP_CONDITIONS.md). Weekly cards: [`docs/weekly/`](docs/weekly/).
 
-资本姿态：仅 paper。多因子 = **候选线**；LightGBM = **研究线**；财报账本 = **候选线**（2026-10-23 起使用原趋势本的账户）；趋势本 = **已退役**（2026-10-22，三本里实盘收益最低，账户交给财报账本）。周决策看 paper 窗 α+归因、执行健康、模型诊断与书面 keep/cut/hold，**不以**长窗夏普作资本叙事。详见上列文档。
+资本姿态：仅 paper。多因子 = **候选线**；LightGBM = **研究线**；动量册 = **候选线**（SPMO 1.3 倍，2026-12 起使用原财报账本的账户）；财报账本 = **已退役**（2026-12，账户交给动量册）；趋势本 = **已退役**（2026-10-22，三本里实盘收益最低，账户交给财报账本）。周决策看 paper 窗 α+归因、执行健康、模型诊断与书面 keep/cut/hold，**不以**长窗夏普作资本叙事。详见上列文档。
 
 
 ---
@@ -138,7 +138,21 @@ Recomputed 2026-10-22 by the `README Backtest Refresh` workflow (Actions run [39
 | **Max Drawdown / 最大回撤** | -19.4% | — | — |
 | **Information Ratio**   | **0.82** | — | — |
 
-### Earnings Book / 财报账本 — **Candidate / 候选线** (the former trend account, from 2026-10-23)
+### Momentum Book / 动量册 — **Candidate / 候选线** (the former earnings account, from 2026-12)
+
+What it is: SPMO, the S&P 500 momentum ETF, held at about 1.3 times equity on margin, for good (`quant/momentum_strategy.py`, `config_momentum.yaml`, `paper_trade_momentum.py`, `rebalance-momentum.yml`). Each in-session run measures the gross exposure against the account's live equity; nothing trades while it stays within 1.2x to 1.4x, and outside that band, or on the first session of each calendar quarter, the book is brought back to 1.3x. There is no timing, no stop and no drawdown gate. The first run sells the earnings book's stocks and then buys SPMO, sized after the sales from the account's buying power; an account that cannot carry 1.3x buys what it can and the run is flagged (`GROSS_CAPPED`).
+
+Why it replaced the earnings book (owner's decision, December 2026): in the research of 2026-12-06 (`research/index_timing.py`, Actions run 47659862608; `research/ear_study.py`, run 47660146675), both timing overlays on this exposure, the 200-day average and volatility targeting, lost to holding the same exposure throughout, and the earnings signals trailed their own universe by about 1.6 points a year over 2007 to 2022 (the pre-registered event study came out FAIL). On paper the earnings book was also the weakest of the three.
+
+Risk: the drawdown is the price of not timing. Since 2016 SPMO at 1.5x had a maximum drawdown of about -44% in the backtest; at 1.3x it is smaller, in the same places. Alpaca's paper account credits no dividends, so the dashboard shows two backtests, the paper basis (closes adjusted for splits only) and the economic one (dividends reinvested), and the live account is compared with the paper basis only. The page starts at the book's first fill; the account's earnings-book stretch before it is shown separately, labelled, and is not counted.
+
+动量册是什么：用保证金把标普 500 动量 ETF（SPMO）固定持有在约 1.3 倍净值，长期持有。每次盘中运行按账户实时净值量一次毛敞口，落在 1.2 倍到 1.4 倍之间则不交易；出了这个范围，或到了每季第一个交易日，才把敞口拉回 1.3 倍。不择时、不止损、不设回撤闸门。第一次运行先卖掉财报册留下的个股，等卖单成交后再按账户的购买力买入 SPMO；账户无法承担 1.3 倍时按可行的上限买入，并在运行记录里标出 `GROSS_CAPPED`。
+
+为什么换掉财报册（2026 年 12 月由账户所有者决定）：2026-12-06 的研究里，在同样的敞口上，200 日线和波动率目标两种择时都输给始终持有同样的敞口；财报信号在 2007 到 2022 年每年跑输自己的股票池约 1.6 个点，事先登记的事件研究判定为 FAIL；财报册在三本账里实盘也最差。
+
+风险：回撤是不择时的代价。2016 年以来，SPMO 1.5 倍在回测里的最大回撤约 -44%，1.3 倍会小一些，但出现在同样的地方。Alpaca 纸面账户不发股息，所以看板同时给出两条回测：纸面口径（只做拆股调整，不含股息）和含息口径（股息再投入），实盘只与纸面口径比较。看板从动量册第一笔成交那天算起，账户此前的财报册时期单独画出、标明，不计入动量册的业绩。
+
+### Earnings Book / 财报账本 — **Retired / 已退役** (2026-10-23 to 2026-12; its account now trades the momentum book)
 
 A book built in October 2026, trading from 2026-10-23 on the Alpaca paper account the retired trend book had, after an audit of where the other three books' backtest returns actually come from (`research/`, run on Actions through the `Research` workflow). Measured by 21-day rank IC over 2008 to 2026, the five price factors of the multi-factor book have no ranking power on the hand-picked 100-name universe (composite IC about zero), and that universe's own equal-weighted return, 17.1% a year over the five years to 2026-10-22 against SPY's 12.8%, together with the books' leverage, explains their backtests: SPMO, the S&P 500 momentum ETF, at 1.5x was +190% over the same five years, and the static 100 names equal-weighted at 1.5x were +162%. The SEC's free XBRL fundamentals (`quant/data/edgar.py`, point-in-time by filing date) did not help either: value, profitability, accruals and issuance all measured as weak or unstable.
 
@@ -319,19 +333,23 @@ trade/
 ├── paper_trade.py              # Alpaca 自动交易入口（多因子账户）
 ├── paper_trade_lgbm.py         # Alpaca 自动交易入口（LightGBM 账户）
 ├── paper_trade_trend.py        # Alpaca 自动交易入口（趋势账户）
-├── paper_trade_earnings.py     # Alpaca 自动交易入口（财报账户，标普 500 时点池）
+├── paper_trade_earnings.py     # Alpaca 自动交易入口（财报账户，已于 2026-12 退役）
+├── paper_trade_momentum.py     # Alpaca 自动交易入口（动量册：SPMO 1.3 倍，原财报账户）
 ├── paper_trade_common.py       # 各交易入口的共享实现
 ├── config_trend.yaml           # 趋势本配置（冻参）
-├── config_earnings.yaml        # 财报本配置
+├── config_earnings.yaml        # 财报本配置（已退役）
+├── config_momentum.yaml        # 动量册配置
 ├── generate_site.py            # 看板数据生成（多因子；仅在 Actions 上跑）
 ├── generate_site_lgbm.py       # 看板数据生成（LightGBM；仅在 Actions 上跑）
+├── generate_site_momentum.py   # 看板数据生成（动量册；仅在 Actions 上跑）
 ├── site_common.py              # 看板脚本共享逻辑（拆股修正、交易历史）
 ├── refresh_backtest_tables.py  # README 表格重算（经 readme-backtest workflow）
 ├── research/                   # 研究脚本（因子 IC、财报信号、基准、新账本变体），只在 Actions 的 Research workflow 上跑
 ├── quant/
 │   ├── strategy.py             # 多因子策略调度器
 │   ├── trend_strategy.py       # 趋势本
-│   ├── earnings_strategy.py    # 财报本（继承趋势本的机器，自己的信号与池子）
+│   ├── earnings_strategy.py    # 财报本（已退役；继承趋势本的机器，自己的信号与池子）
+│   ├── momentum_strategy.py    # 动量册（固定毛敞口、带宽与季度对齐、回测模拟）
 │   ├── attribution.py          # 实际账户 alpha 归因 + Carino 对账
 │   ├── data/
 │   │   ├── market_data.py      # Yahoo Finance 数据获取

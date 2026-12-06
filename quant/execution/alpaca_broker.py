@@ -742,6 +742,30 @@ class AlpacaBroker(BaseBroker):
     def get_cash(self) -> float:
         return float(_attr(self._client().get_account(), "cash"))
 
+    # The account fields a levered book needs to size a margin purchase.
+    MARGIN_FIELDS = (
+        "equity", "last_equity", "cash", "buying_power", "regt_buying_power",
+        "daytrading_buying_power", "non_marginable_buying_power", "multiplier",
+        "long_market_value", "initial_margin", "maintenance_margin",
+    )
+
+    def get_margin_info(self) -> dict[str, Optional[float]]:
+        """The account's margin figures as floats (None where the broker gave
+        nothing usable).  ``multiplier`` is Alpaca's buying-power multiplier:
+        1 for a cash account, 2 for Reg-T margin, 4 with day-trading buying
+        power; overnight positions stay under Reg-T's 2x either way.  Errors
+        propagate; the caller decides."""
+        account = self._client().get_account()
+        info: dict[str, Optional[float]] = {}
+        for name in self.MARGIN_FIELDS:
+            raw = _attr(account, name, None)
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                value = None
+            info[name] = value if value is not None and math.isfinite(value) else None
+        return info
+
     def get_daily_pnl(self) -> Optional[float]:
         try:
             account = self._client().get_account()
