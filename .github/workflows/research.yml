@@ -17,9 +17,14 @@ on:
         description: 'Arguments passed to the script'
         required: false
         default: ''
+      panel_run:
+        description: 'Run id whose research-<id> artifact is fetched into research/in/ first (optional)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   run:
@@ -35,11 +40,34 @@ jobs:
 
       - run: pip install --require-hashes -r requirements.lock
 
+      - name: Fetch the artifact of an earlier run
+        if: ${{ github.event.inputs.panel_run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PANEL_RUN: ${{ github.event.inputs.panel_run }}
+        run: |
+          if ! [[ "$PANEL_RUN" =~ ^[0-9]+$ ]]; then
+            echo "panel_run must be a run id (digits only): $PANEL_RUN" >&2
+            exit 2
+          fi
+          mkdir -p research/in
+          if ! gh run download "$PANEL_RUN" --repo "$GITHUB_REPOSITORY" --name "research-$PANEL_RUN" --dir research/in; then
+            rm -rf research/in
+            echo "::warning::artifact research-$PANEL_RUN could not be fetched; the script downloads its inputs again"
+          elif [ -d "research/in/research-$PANEL_RUN" ]; then
+            # a gh that unpacks into a folder named after the artifact: lift its contents to research/in
+            cp -R "research/in/research-$PANEL_RUN/." research/in/
+          fi
+          if [ -d research/in ] && [ ! -f research/in/panel/meta.json ]; then
+            echo "::warning::artifact research-$PANEL_RUN holds no panel/meta.json (wrong run id?); the script downloads its inputs again"
+          fi
+
       - name: Run the research script
         env:
           PYTHONPATH: .
           SCRIPT: ${{ github.event.inputs.script }}
           ARGS: ${{ github.event.inputs.args }}
+          PANEL_RUN: ${{ github.event.inputs.panel_run }}
           EDGAR_USER_AGENT: ${{ secrets.EDGAR_USER_AGENT }}
         run: |
           if ! [[ "$SCRIPT" =~ ^[A-Za-z0-9_][A-Za-z0-9_/-]*\.py$ ]] || [ ! -f "research/$SCRIPT" ]; then

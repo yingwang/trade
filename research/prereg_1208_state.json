@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "prereg": "docs/research/2026-12-08-prereg-midsmall-longshort.md",
+  "studies": {
+    "study1": {
+      "dev_pass_run": "",
+      "holdout_run": ""
+    },
+    "study2": {
+      "dev_pass_run": "",
+      "holdout_run": "",
+      "panel_fingerprint": ""
+    },
+    "study3": {
+      "dev_pass_run": "",
+      "holdout_run": "",
+      "panel_fingerprint": ""
+    }
+  }
+}
