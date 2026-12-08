@@ -654,8 +654,9 @@ def test_protocol_header_goes_first_and_lists_the_fixed_constants(capsys, monkey
     monkeypatch.setenv("EDGAR_USER_AGENT", "SECRET-AGENT-VALUE")
     out = pc.Output()
     guard = pc.HoldoutGuard()
+    # The committed state file records real runs; this test is about the header, so it starts from a fresh state.
     pc.protocol_header(out, "study 1", "gate", ["rule one", "rule two"], {"NW_LAGS": 4, "BOOT_BLOCK": 10},
-                       guard, study="study1")
+                       guard, study="study1", state=pc.validate_state(pc.initial_state()))
     out("body")
     out.verdict("FAIL-FAST")
     lines = capsys.readouterr().out.splitlines()

@@ -63,8 +63,13 @@ TITLE = "study 2 (H1), 12-1 momentum on the point-in-time S&P 400 + 600, long on
 OUT_DIR = Path("research/out")
 
 # -- registered (the pre-registration states these) ---------------------
-DEV_START = pd.Timestamp("2007-10-01")      # first development return month (183 months to 2022-12)
+DEV_START = pd.Timestamp("2007-10-01")      # first development return month
 HISTORY = 13                                # month-ends t-12 .. t with a file price
+# Amendment 1 (修订一): the registered gap (ip.REGISTERED_GAP, 2017-01 .. 2017-06) splits the development
+# period into two segments of return months, 111 + 53 = 164 months joined end to end, cut into thirds in order.
+DEV_SEGMENTS = (("2007-10", "2016-12"), ("2018-08", "2022-12"))
+DEV_MONTHS = 164
+SUBPERIOD_MONTHS = (55, 55, 54)
 MIN_PRICE = 5.0                             # unadjusted file price at t-1
 N_TOP, N_EXIT = 100, 200                    # hold the top 100 at 1%, sell beyond rank 200
 COST_IJH, COST_IJR_UPPER, COST_IJR_LOWER = 0.0010, 0.0020, 0.0035      # one way
@@ -120,13 +125,16 @@ RULES = [
     "40% IJH; B3 60% XSMO + 40% XMMO only after a holdout confirmation; SPY and SPMO x1.3 listed only",
     "bases: paper (price returns, cash at zero) and econ (the dividend-yield difference between the portfolio "
     "and the pool subtracted); a condition is met only when it holds on both, the worse of the two",
-    f"development returns {DEV_START:%Y-%m} .. {pc.DEV_END:%Y-%m} (183 months), three equal sub-periods; if IJR "
-    "and IJH do not both have a file 13 month-ends before that, the start moves to the month after their 13th "
-    f"common month-end and the sub-periods stay thirds; holdout {pc.HOLDOUT_START:%Y-%m} .. {ip.HOLDOUT_END:%Y-%m}",
-    f"census gates, any failure {UNTESTABLE}: snapshots fetched >= {GATE_SNAPSHOTS:.0%}; adjacent-month linkage "
-    f">= {GATE_LINK:.0%}; IJR and IJH rebuilt from their holdings within {GATE_REPLICATION * 100:.2f} points a "
-    f"year of the fund price return in each sub-period; >= {GATE_YAHOO:.0%} of file and Yahoo monthly returns "
-    f"within {ip.YAHOO_TOL:.0%}; exits of unknown cause <= {GATE_UNKNOWN:.0%} of the exits without a price",
+    f"development return months (amendment 1, no file for {ip.REGISTERED_GAP[0]} .. {ip.REGISTERED_GAP[1]}): "
+    + " and ".join(f"{a} .. {b}" for a, b in DEV_SEGMENTS) + f", {DEV_MONTHS} joined end to end, sub-periods "
+    f"the thirds {' / '.join(map(str, SUBPERIOD_MONTHS))} in order; no rebalance after 2016-12, no closing cost; "
+    "the second segment opens at 2018-07 at full cost; a later IJR/IJH start moves the start to the month after "
+    f"their 13th common month-end; holdout {pc.HOLDOUT_START:%Y-%m} .. {ip.HOLDOUT_END:%Y-%m} goes on from it",
+    f"census gates, any failure {UNTESTABLE}: snapshots fetched >= {GATE_SNAPSHOTS:.0%}; "
+    f"linkage over truly adjacent month-ends >= {GATE_LINK:.0%}; IJR and IJH rebuilt from their holdings within "
+    f"{GATE_REPLICATION * 100:.2f} points a year of the fund price return in each sub-period, on the development "
+    f"return months only; >= {GATE_YAHOO:.0%} of file and Yahoo monthly returns within {ip.YAHOO_TOL:.0%}; exits "
+    f"of unknown cause <= {GATE_UNKNOWN:.0%} of the exits without a price",
     "exit returns (base / optimistic / adverse): measured from the verified Yahoo price when there is one, "
     "else merger 0% / +5% / -5%, failure -30% / 0% / -100%, unknown -10% / +5% / -100%; in the adverse "
     "scenario a name only in the benchmark takes +5%, 0%, +5%",
@@ -152,13 +160,17 @@ CONSTANTS.update({
     "DEFLATED_SHARPE": f"n_trials {pc.N_TRIALS}, trial variance 1/(T-1), on the monthly net excess (reported)",
     "SIGNALS": "a-b momentum = P[t-b]/P[t-a] - 1 on split-free file prices: 12-1, 6-1, 12-7; the lagged check "
                "uses P[t-2]/P[t-13] - 1; kept share = its net excess over B1 / the main cell's, over the months "
-               "both versions have",
+               "both have, neither book's opening month",
+    "GAP_RULE": "by calendar month: a signal is void if a month t-a .. t-b is in the gap; a decision at t needs "
+                "t-12 .. t+1 outside it (every cell; the lagged one also t-13); a return month r needs r-13 .. r "
+                "outside it; book, B1, IC, placebo and cost rates restart after it",
+    "SUBPERIODS": "numpy array_split of the window's return months in calendar order",
     "BOOK": "targets are reset to 1/N every month-end; a held name stays while eligible and ranked within the "
             "exit rank; freed slots go to the best-ranked names not held; fewer than N names leaves cash at zero; "
             "ties by security number",
     "COST_TIMING": "the rebalance at t is charged to the return of t+1 on |target - drifted weight| x the "
-                   "name's rate at t (the first month pays for the whole book); a name no longer in a pool "
-                   "fund keeps its last rate; turnover is one way",
+                   "name's rate at t (an opening month pays for the whole book); a name no longer in a pool fund "
+                   "keeps its last rate; turnover is one way, averaged without opening months",
     "COST_HALVES": "IJR names ranked by units x price on the trade date: at or above the median is the upper "
                    "half; a name in both funds counts as IJR",
     "ECON_BASIS": "dividend return of a month = Yahoo Adj Close ratio - Close ratio of the verified symbol, "
@@ -170,13 +182,12 @@ CONSTANTS.update({
     "BOTTOM CELL": "the 100 lowest by the same rule; reported as pool minus book, net = that minus the book's "
                    "trading cost",
     "B2": "rebalanced to 60/40 every month; paper = Yahoo Close, econ = Adj Close",
-    "B3_START": f"{B3_START.date()} (from memory: XSMO and XMMO began to track the S&P momentum indexes on "
-                "2019-06-21; to be confirmed before the holdout run); PASS-A window = B3_START to the end of "
-                "the holdout",
-    "LINK_GATE": "pool members at t with a file price at t+1 in any of the three funds, pooled over all "
-                 "adjacent month-ends of the panel; the worst month is printed",
+    "B3_START": f"{B3_START.date()} (from memory: XSMO and XMMO track the S&P momentum indexes from "
+                "2019-06-21; to be confirmed before the holdout); PASS-A window = B3_START to the holdout's end",
+    "LINK_GATE": "pool members at t with a file price at t+1 in any of the three funds, pooled over the pairs of "
+                 "consecutive month-ends outside the gap (not 2016-12 / 2017-07); the worst is printed",
     "REPLICATION_GATE": "sum of fund weight (units x price at t) x base-scenario return to t+1, against the "
-                        "fund's Yahoo Close return; |12 x mean monthly gap| per sub-period",
+                        "fund's Yahoo Close return, on the window's return months; |12 x mean gap| per sub-period",
     "YAHOO_GATE": "pool-member months of the securities with an accepted Yahoo symbol",
     "RANK_IC": f"Spearman of the signal at t and the base-scenario return to t+1 over the eligible names "
                f"(at least {IC_MIN_NAMES}); t is Newey-West on the monthly ICs",
@@ -185,16 +196,15 @@ CONSTANTS.update({
     "YAHOO_ONLY_VIEW": "the main cell on the names with an accepted Yahoo symbol, against their own "
                        "equal-weighted pool",
     "SPMO x1.3": f"{SPMO_LEVERAGE} x monthly return - {SPMO_LEVERAGE - 1:.1f} x {MARGIN_RATE:.0%}/12",
-    "MIN_WINDOW_SHARE": f"{MIN_WINDOW_SHARE:.0%} of the window's calendar months must have a main-cell return: "
-                        "below, no verdict",
-    "CALENDAR": "the panel's rows are read as consecutive months: a calendar month without its month-end (IJR "
-                "and IJH both needed) from 13 months before the window to its end means no verdict",
-    "LOOKAHEAD_CHECKS": f"{LOOKAHEAD_CHECKS} month-ends at which the holdings are recomputed from data cut "
+    "MIN_WINDOW_SHARE": f"{MIN_WINDOW_SHARE:.0%} of the window's months need a main-cell return, else no verdict",
+    "CALENDAR": "rows are consecutive months (the gap's without data); any other month-end missing (IJR and IJH "
+                "both) from 13 months before the window to its end: no verdict",
+    "LOOKAHEAD_CHECKS": f"{LOOKAHEAD_CHECKS} month-ends where the holdings are recomputed from data cut "
                         "there: any difference, no verdict",
     "HOLDOUT_DATA": "before any holdout return: snapshots, linkage and replication (the holdout months as one "
                     "period) must meet the census thresholds and XSMO and XMMO must have prices on 90% of the "
                     "month-ends from B3_START, else no verdict and the holdout stays unrecorded; once a holdout "
-                    "return is printed, the run id is to be recorded as holdout_run whatever follows; the dividend "
+                    "return is printed, the run id goes in holdout_run whatever follows; the dividend "
                     "and exit rules are unchanged",
     "OUTCOME_WORDS": f"census {CENSUS_PASS} / {UNTESTABLE}; development {PASS} / {FAIL} / {FAIL_FAST} / "
                      f"{INVALID}; holdout {PASS_A} / {PASS_B} / {HOLDOUT_FAIL}",
@@ -270,6 +280,10 @@ class StudyData:
 def study_data(panel: ip.Panel) -> StudyData:
     if panel.scenario is None or panel.yret is None:
         raise ValueError("the panel has no market data attached")
+    gap = ip.in_gap(panel.dates)
+    if np.isfinite(panel.price.to_numpy(dtype=float)[gap]).any() or panel.pool.to_numpy()[gap].any():
+        raise SystemExit("The panel has data on a month-end of the registered gap, which is never requested. "
+                         "No verdict")
     dy = np.clip(panel.ytot.to_numpy(dtype=float) - panel.yret.to_numpy(dtype=float), 0.0, DY_CAP)
     return StudyData(
         dates=panel.dates, sids=panel.sids,
@@ -292,15 +306,53 @@ def dev_start(dates: pd.DatetimeIndex) -> pd.Timestamp:
     return max(DEV_START, first)
 
 
+def return_months(start, end) -> list[str]:
+    """Calendar months r from ``start`` to ``end`` (YYYY-MM) whose return the
+    study counts (amendment 1): the 14 months r-13 .. r all lie outside the
+    registered gap, i.e. the decision at r-1 has its t-12 .. t and the
+    return its r.  Without a gap: every month."""
+    months = pd.period_range(pd.Timestamp(start), pd.Timestamp(end), freq="M")
+    clear = ip.gap_free(months.to_timestamp(), HISTORY)
+    return [m.strftime("%Y-%m") for m, ok in zip(months, clear) if ok]
+
+
+def segments(months: list[str]) -> list[tuple[str, str, int]]:
+    """Runs of consecutive months: (first, last, count)."""
+    runs: list[tuple[str, str, int]] = []
+    for month in months:
+        if runs and pd.Period(month, freq="M") == pd.Period(runs[-1][1], freq="M") + 1:
+            runs[-1] = (runs[-1][0], month, runs[-1][2] + 1)
+        else:
+            runs.append((month, month, 1))
+    return runs
+
+
 def dev_window(dates: pd.DatetimeIndex) -> np.ndarray:
-    return np.asarray((dates >= dev_start(dates)) & (dates <= pc.DEV_END))
+    """The development return months among the rows: from ``dev_start`` to
+    the end of the period, without the months the registered gap rules out
+    (2017-01 .. 2018-07 for the registered gap)."""
+    return np.asarray((dates >= dev_start(dates)) & (dates <= pc.DEV_END)) & ip.gap_free(dates, HISTORY)
+
+
+def subperiods(window: np.ndarray, parts: int = 3) -> list[np.ndarray]:
+    """Masks of the window's rows cut in order into ``parts`` (numpy
+    array_split: 164 gives 55 / 55 / 54), by calendar month, not by the
+    months a series happens to have."""
+    rows = np.nonzero(window)[0]
+    masks = []
+    for chunk in np.array_split(rows, parts):
+        mask = np.zeros(len(window), dtype=bool)
+        mask[chunk] = True
+        masks.append(mask)
+    return masks
 
 
 def require_calendar(dates: pd.DatetimeIndex, start, end) -> int:
     """The study reads the panel's rows as consecutive months: every month
-    from 13 before ``start`` to ``end`` must have its month-end, else the
-    run ends without a verdict.  Returns the number of months from
-    ``start`` to ``end``."""
+    from 13 before ``start`` to ``end`` must have its month-end (a month of
+    the registered gap is a row without data), else the run ends without a
+    verdict.  Returns the number of return months from ``start`` to ``end``
+    (``return_months``)."""
     first = (pd.Timestamp(start).to_period("M") - HISTORY).to_timestamp()
     missing = ip.missing_months(dates, first, end)
     if missing:
@@ -308,11 +360,19 @@ def require_calendar(dates: pd.DatetimeIndex, start, end) -> int:
                          f"{' ...' if len(missing) > 12 else ''} ({len(missing)} months between {first:%Y-%m} and "
                          f"{pd.Timestamp(end):%Y-%m}, where every month is needed): its rows would not be "
                          "consecutive months. No verdict")
-    return len(pd.period_range(pd.Timestamp(start), pd.Timestamp(end), freq="M"))
+    return len(return_months(start, end))
 
 
 def holdout_window(dates: pd.DatetimeIndex) -> np.ndarray:
-    return np.asarray((dates >= pc.HOLDOUT_START) & (dates <= ip.HOLDOUT_END))
+    return np.asarray((dates >= pc.HOLDOUT_START) & (dates <= ip.HOLDOUT_END)) & ip.gap_free(dates, HISTORY)
+
+
+def decision_rows(dates: pd.DatetimeIndex) -> np.ndarray:
+    """Month-ends at which a book may be set (amendment 1): t-12 .. t+1 all
+    outside the registered gap.  None at the last month-end before the gap
+    (no rebalance, no closing cost), the first after it 13 months after the
+    gap ends (2018-07): nothing is carried across."""
+    return ip.gap_free(dates, HISTORY - 1, 1)
 
 
 # ----------------------------------------------------------------------
@@ -321,7 +381,9 @@ def holdout_window(dates: pd.DatetimeIndex) -> np.ndarray:
 
 def eligibility(data: StudyData, pool: str = "all", yahoo_only: bool = False) -> np.ndarray:
     """Eligible at t: a pool-fund member at t, a file price on each of the 13
-    month-ends t-12..t, unadjusted price at t-1 of at least 5 dollars."""
+    month-ends t-12..t, unadjusted price at t-1 of at least 5 dollars; and
+    (amendment 1) t a ``decision_rows`` month-end, so no eligibility rests on
+    a pair of month-ends with the registered gap between them."""
     present = np.isfinite(data.adj)
     history = present.copy()
     for lag in range(1, HISTORY):
@@ -331,7 +393,7 @@ def eligibility(data: StudyData, pool: str = "all", yahoo_only: bool = False) ->
     with np.errstate(invalid="ignore"):
         floor[1:] = data.raw[:-1] >= MIN_PRICE
     member = data.in_ijr if pool == "ijr" else (data.in_ijr | data.in_ijh)
-    eligible = member & history & floor
+    eligible = member & history & floor & decision_rows(data.dates)[:, None]
     if yahoo_only:
         eligible &= data.on_yahoo[None, :]
     return eligible
@@ -339,7 +401,9 @@ def eligibility(data: StudyData, pool: str = "all", yahoo_only: bool = False) ->
 
 def signal(data: StudyData, kind: str = "12-1", lag: int = 0) -> np.ndarray:
     """a-b momentum at t = P[t-b-lag] / P[t-a-lag] - 1 on split-free file
-    prices: nothing later than t-1 is used."""
+    prices: nothing later than t-1 is used.  Void (amendment 1) when any
+    calendar month from t-a-lag to t-b-lag lies in the registered gap: the
+    two prices would straddle it (and a split inside it is never seen)."""
     far, near = SIGNALS[kind]
     far, near = far + lag, near + lag
     T = len(data.adj)
@@ -347,6 +411,7 @@ def signal(data: StudyData, kind: str = "12-1", lag: int = 0) -> np.ndarray:
     if T > far:
         with np.errstate(divide="ignore", invalid="ignore"):
             out[far:] = data.adj[far - near:T - near] / data.adj[:T - far] - 1.0
+    out[~ip.gap_free(data.dates, far, -near)] = np.nan
     return out
 
 
@@ -379,11 +444,15 @@ def select(sig: np.ndarray, eligible: np.ndarray, n_top: int, n_exit: int, ascen
 def cost_rates(data: StudyData) -> np.ndarray:
     """One-way cost rate of every security on every month-end: by fund and,
     in IJR, by half of the fund weight; a name outside the pool funds keeps
-    its last rate; doubled before 2010."""
+    its last rate, though not across the registered gap; doubled before
+    2010."""
     T, N = data.adj.shape
     rate = np.full((T, N), np.nan)
     last = np.full(N, np.nan)
+    gap = ip.in_gap(data.dates)
     for t in range(T):
+        if gap[t]:
+            last = np.full(N, np.nan)
         row = np.full(N, np.nan)
         row[data.in_ijh[t]] = COST_IJH
         ijr = data.in_ijr[t]
@@ -421,9 +490,12 @@ def run_book(data: StudyData, held: np.ndarray, eligible: np.ndarray, weight: fl
     nan = lambda: np.full(T, np.nan)      # noqa: E731
     book = Book(nan(), nan(), nan(), nan(), nan(), nan(), np.zeros(T), nan(), 0)
     drift = np.zeros(N)
+    steps = ip.step_rows(data.dates)
     for k in range(1, T):
         e, h = eligible[k - 1], held[k - 1]
-        if not e.any() or not h.any():       # no pool, or no book yet (the signal has no history): no return
+        # no pool, no book yet (the signal has no history), or a step that is not one month outside the
+        # registered gap: no return, and the next book starts from cash
+        if not steps[k] or not e.any() or not h.any():
             drift = np.zeros(N)
             continue
         each = np.where(h, r_held[k], r_other[k])            # a held name takes the book's exit value in B1 too
@@ -445,6 +517,23 @@ def run_book(data: StudyData, held: np.ndarray, eligible: np.ndarray, weight: fl
         book.n_held[k] = int(h.sum())
         drift = target * (1.0 + r) / max(1.0 + book.gross[k], 1e-12)
     return book
+
+
+def opening_rows(book: Book) -> np.ndarray:
+    """Per row: the first return of a book bought from cash, a month with a
+    book after a month without one (for the main cell 2007-10 and, after the
+    registered gap, 2018-08).  Its turnover and cost are the whole book's."""
+    on = np.isfinite(book.gross)
+    return on & ~np.r_[False, on[:-1]]
+
+
+def mean_turnover(book: Book, window: np.ndarray) -> float:
+    """Average one-way turnover over the window's months, a book's opening
+    months left out: a purchase from cash is not a rebalance (amendment 1
+    gives the main cell two of them)."""
+    x = book.turnover[window & ~opening_rows(book)]
+    x = x[np.isfinite(x)]
+    return float(x.mean()) if len(x) else float("nan")
 
 
 @dataclass
@@ -488,11 +577,15 @@ def build_cell(data: StudyData, spec: Spec, settings: Settings, rates: np.ndarra
     return Cell(spec, sig, eligible, held, books)
 
 
-def rank_ic(sig: np.ndarray, ret: np.ndarray, eligible: np.ndarray) -> np.ndarray:
-    """Spearman correlation of the signal at k-1 with the return to k."""
+def rank_ic(sig: np.ndarray, ret: np.ndarray, eligible: np.ndarray, steps: np.ndarray | None = None) -> np.ndarray:
+    """Spearman correlation of the signal at k-1 with the return to k, on
+    the steps ``steps`` allows (``ip.step_rows``: one month, outside the gap)."""
     T = len(sig)
     out = np.full(T, np.nan)
+    steps = np.r_[False, np.ones(max(T - 1, 0), dtype=bool)] if steps is None else steps
     for k in range(1, T):
+        if not steps[k]:
+            continue
         ok = eligible[k - 1] & np.isfinite(sig[k - 1]) & np.isfinite(ret[k])
         if int(ok.sum()) < IC_MIN_NAMES:
             continue
@@ -508,6 +601,7 @@ def placebo(data: StudyData, cell: Cell, settings: Settings, window: np.ndarray,
     main rule run on the signal permuted among each month's eligible names."""
     rng = np.random.default_rng(seed)
     n_top, n_exit = sizes(cell.spec, settings)
+    steps = ip.step_rows(data.dates)
     base = np.nan_to_num(data.rets["base"], nan=0.0)
     pool = cell.books["base"].pool
     rows = [(t, np.nonzero(cell.eligible[t] & np.isfinite(cell.sig[t]))[0]) for t in range(len(cell.sig))]
@@ -520,6 +614,7 @@ def placebo(data: StudyData, cell: Cell, settings: Settings, window: np.ndarray,
         held = select(shuffled, cell.eligible, n_top, n_exit, cell.spec.ascending)
         gross = np.full(len(pool), np.nan)
         gross[1:] = (held[:-1] * base[1:]).sum(axis=1) / n_top
+        gross[~steps] = np.nan
         out[i] = annual((gross - pool)[window])
     return out
 
@@ -551,16 +646,38 @@ def annual(x) -> float:
 
 
 def summary(x: np.ndarray, window: np.ndarray, n_boot: int = N_BOOT) -> dict:
-    """Annualized mean, Newey-West t, bootstrap interval and the three equal
-    sub-periods of a monthly series inside ``window``."""
-    v = np.asarray(x, dtype=float)[window]
+    """Annualized mean, Newey-West t, bootstrap interval and the three
+    sub-periods (``subperiods``) of a monthly series inside ``window``.  The
+    window's months are joined end to end: Newey-West and the blocks of the
+    bootstrap treat the months on either side of the registered gap as
+    neighbours (amendment 1)."""
+    x = np.asarray(x, dtype=float)
+    v = x[window]
     v = v[np.isfinite(v)]
     nan = float("nan")
     if len(v) < 12:
         return {"n": len(v), "ann": nan, "t": nan, "lo": nan, "hi": nan, "subs": (nan, nan, nan)}
     lo, hi = pc.block_bootstrap_ci(v, BOOT_BLOCK, n_boot)
     return {"n": len(v), "ann": annual(v), "t": pc.nw_t(v, lags=NW_LAGS), "lo": MONTHS_PER_YEAR * lo,
-            "hi": MONTHS_PER_YEAR * hi, "subs": tuple(annual(part) for part in np.array_split(v, 3))}
+            "hi": MONTHS_PER_YEAR * hi, "subs": tuple(annual(x[part]) for part in subperiods(window))}
+
+
+def lag_check(main: Cell, lagged: Cell, window: np.ndarray) -> dict:
+    """Per basis: net excess over B1 of the signal lagged one more month and
+    of the main cell, and the share kept, over the window's months in which
+    both have a return and neither book is bought from cash
+    (``opening_rows``).  The lagged book opens a month after the main one in
+    each segment; without the last condition it alone would pay for its
+    purchases from cash (twice, with the registered gap)."""
+    opening = opening_rows(main.books["base"]) | opening_rows(lagged.books["base"])
+    out = {}
+    for basis in BASES:
+        a, b = main.excess(basis), lagged.excess(basis)
+        both = window & np.isfinite(a) & np.isfinite(b) & ~opening
+        kept_main, kept_lag = annual(a[both]), annual(b[both])
+        out[basis] = {"main": kept_main, "lagged": kept_lag, "months": int(both.sum()),
+                      "kept": kept_lag / kept_main if kept_main > 0 else float("nan")}
+    return out
 
 
 def p_value(t: float, cells: int = 1) -> float:
@@ -603,7 +720,8 @@ def census_gates(panel: ip.Panel, data: StudyData, log: pd.DataFrame, window: np
     covers the whole panel."""
     dates = data.dates
     whole = window is None
-    steps = np.ones(len(dates) - 1, dtype=bool) if window is None else window[1:]     # adjacent pairs that count
+    # the pairs of month-ends that count: consecutive months, neither in the registered gap (amendment 1)
+    steps = ip.adjacent_steps(dates) & (True if window is None else window[1:])
     window = dev_window(dates) if window is None else window
     gates: list[dict] = []
 
@@ -612,8 +730,10 @@ def census_gates(panel: ip.Panel, data: StudyData, log: pd.DataFrame, window: np
 
     got, expected = ip.snapshot_coverage(log)
     share = got / expected if expected else 0.0
+    skipped = int((log["status"] == "gap").sum())
     add("snapshots", share, GATE_SNAPSHOTS, share >= GATE_SNAPSHOTS,
-        f"{got}/{expected} fund month-ends fetched = {share:.2%} (>= {GATE_SNAPSHOTS:.0%})")
+        f"{got}/{expected} fund month-ends fetched = {share:.2%} (>= {GATE_SNAPSHOTS:.0%}); {skipped} of the "
+        "registered gap not requested and not counted")
 
     pool = data.in_ijr | data.in_ijh
     present = np.isfinite(data.raw)
@@ -623,26 +743,27 @@ def census_gates(panel: ip.Panel, data: StudyData, log: pd.DataFrame, window: np
     monthly = np.where(before > 0, linked / np.maximum(before, 1), np.nan)
     worst = int(np.nanargmin(monthly)) if np.isfinite(monthly).any() else 0
     add("linkage", rate, GATE_LINK, rate >= GATE_LINK,
-        f"{linked.sum()}/{before.sum()} pool members found a month later = {rate:.2%} (>= {GATE_LINK:.0%}); "
-        f"worst month {dates[worst + 1]:%Y-%m} {monthly[worst]:.2%}")
+        f"{linked.sum()}/{before.sum()} pool members found a month later = {rate:.2%} (>= {GATE_LINK:.0%}), over "
+        f"{int(steps.sum())} pairs of consecutive month-ends, none across the registered gap; worst month "
+        f"{dates[worst + 1]:%Y-%m} {monthly[worst]:.2%}")
 
     base = data.rets["base"]
     worst_gap, texts = 0.0, []
+    parts_of = subperiods(window, parts)
     for fund, weights in (("IJR", data.w_ijr), ("IJH", data.w_ijh)):
         rebuilt = np.full(len(dates), np.nan)
         rebuilt[1:] = np.nansum(weights[:-1] * np.nan_to_num(base[1:], nan=0.0), axis=1)
-        rebuilt[1:][~np.isfinite(weights[:-1]).any(axis=1)] = np.nan
-        gap = (rebuilt - etf_return(data, fund, "paper"))[window]
-        gap = gap[np.isfinite(gap)]
-        if len(gap) < 12:
-            raise SystemExit(f"No {fund} price return from Yahoo for the window: the replication gate cannot be "
-                             "computed. No verdict")
-        subs = [annual(part) for part in np.array_split(gap, parts)]
+        rebuilt[1:][~np.isfinite(weights[:-1]).any(axis=1) | ~ip.adjacent_steps(dates)] = np.nan
+        gap = rebuilt - etf_return(data, fund, "paper")
+        subs = [annual(gap[part]) for part in parts_of]
+        if int(np.isfinite(gap[window]).sum()) < 12 or not all(np.isfinite(s) for s in subs):
+            raise SystemExit(f"No {fund} price return from Yahoo for the window or one of its sub-periods: the "
+                             "replication gate cannot be computed. No verdict")
         worst_gap = max(worst_gap, max(abs(s) for s in subs))
         texts.append(f"{fund} " + " / ".join(pts(s) for s in subs))
     add("replication", worst_gap, GATE_REPLICATION, worst_gap <= GATE_REPLICATION,
-        f"rebuilt minus fund price return, points a year{' by sub-period' if parts > 1 else ''}: "
-        f"{'; '.join(texts)} (each within {GATE_REPLICATION * 100:.2f})")
+        f"rebuilt minus fund price return, points a year{' by sub-period' if parts > 1 else ''}, on the "
+        f"{int(window.sum())} return months: {'; '.join(texts)} (each within {GATE_REPLICATION * 100:.2f})")
 
     stats = panel.yahoo_stats
     compared, within = stats.get("months_compared", 0), stats.get("months_within", 0)
@@ -662,10 +783,28 @@ def census_gates(panel: ip.Panel, data: StudyData, log: pd.DataFrame, window: np
     unpriced = exits[exits["source"] == "class"]
     unknown = int((unpriced["cls"] == "unknown").sum())
     share = unknown / len(unpriced) if len(unpriced) else 0.0
+    near, near_unknown, rest_share = gap_shadowed_exits(unpriced)
     add("unknown exits", share, GATE_UNKNOWN, share <= GATE_UNKNOWN,
         f"{unknown}/{len(unpriced)} exits without a price have no known cause = {share:.2%} "
-        f"(<= {GATE_UNKNOWN:.0%}); {int((exits['source'] == 'yahoo').sum())} more exits were measured")
+        f"(<= {GATE_UNKNOWN:.0%}); {int((exits['source'] == 'yahoo').sum())} more exits were measured"
+        + (f"; {near} of them ({near_unknown} unknown) within {ip.FALL_MONTHS} months after the registered gap, "
+           f"with no {ip.FALL_MONTHS}-month fall to read: without them {rest_share:.2%} (reported, the gate "
+           "counts them)" if whole else ""))
     return gates
+
+
+def gap_shadowed_exits(unpriced: pd.DataFrame) -> tuple[int, int, float]:
+    """Exits without a price dated within 12 months after the registered
+    gap: ``ip.classify_exits`` reads no 12-month fall for them, so that test
+    cannot make them failures.  The unknown-exit gate keeps them (amendment 1
+    leaves its scope as it was); returns (how many, how many unknown, the
+    unknown share of the other exits without a price), for the census to
+    print."""
+    near = ~ip.gap_free(pd.DatetimeIndex(unpriced["date"]), ip.FALL_MONTHS)
+    unknown = (unpriced["cls"] == "unknown").to_numpy()
+    rest = len(unpriced) - int(near.sum())
+    rest_share = int(unknown[~near].sum()) / rest if rest else 0.0
+    return int(near.sum()), int(unknown[near].sum()), rest_share
 
 
 def yearly_table(panel: ip.Panel, data: StudyData) -> pd.DataFrame:
@@ -673,10 +812,11 @@ def yearly_table(panel: ip.Panel, data: StudyData) -> pd.DataFrame:
     No signal and no return is involved."""
     eligible = eligibility(data)
     years = pd.Index(data.dates.year)
+    blank = ip.in_gap(data.dates)                 # the registered gap's rows have no data
     exits = panel.exits.assign(year=pd.DatetimeIndex(panel.exits["next_date"]).year) if len(panel.exits) else None
     rows = []
     for year in sorted(set(years)):
-        m = np.asarray(years == year)
+        m = np.asarray(years == year) & ~blank
         e = eligible[m]
         row = {"year": int(year), "month_ends": int(m.sum()), "IJR": round(float(data.in_ijr[m].sum(axis=1).mean())),
                "IJH": round(float(data.in_ijh[m].sum(axis=1).mean())),
@@ -704,6 +844,10 @@ def describe_panel(out: pc.Output, panel: ip.Panel, bundle: ip.Bundle, recorded:
         f"{len(panel.holdings)} equity lines, {stats['securities']} securities; months without both pool funds "
         f"{stats['months_without_pool_fund']}; calendar months missing inside the panel "
         f"{len(stats.get('missing_months', []))}")
+    blank = stats.get("gap_months", [])
+    out(f"  registered gap (amendment 1) {ip.REGISTERED_GAP[0]} .. {ip.REGISTERED_GAP[1]}: {len(blank)} month-ends "
+        f"are rows without data, {int((log['status'] == 'gap').sum())} fund month-ends were not requested, "
+        f"{stats.get('gap_lines_ignored', 0)} lines dated in it ignored", key=True)
     out(f"  identifiers continued: {stats['by_identifier']} by CUSIP/SEDOL, {stats['by_issuer']} by CUSIP issuer, "
         f"{stats['by_units']} by units and price (files before {ip.LABELS_FROM.date()}), {stats['by_ticker_name']} "
         f"by ticker and name (files from {ip.LABELS_FROM.date()}); ambiguous {stats['ambiguous']}; same ticker but "
@@ -725,13 +869,27 @@ def describe_panel(out: pc.Output, panel: ip.Panel, bundle: ip.Bundle, recorded:
         f"another day than asked {mismatch}")
 
 
+def window_text(dates: pd.DatetimeIndex, window: np.ndarray, parts: int = 3) -> str:
+    """'2007-10 .. 2016-12 (111) + 2018-08 .. 2022-12 (53)' and the
+    sub-periods of the window's rows."""
+    def runs(mask: np.ndarray) -> str:
+        found = segments([d.strftime("%Y-%m") for d in dates[mask]])
+        return " + ".join(f"{a} .. {b} ({n})" if n > 1 else f"{a} (1)" for a, b, n in found) or "none"
+    subs = subperiods(window, parts)
+    return (f"{runs(window)}; sub-periods " + " | ".join(runs(part) for part in subs)) if parts > 1 else runs(window)
+
+
 def window_line(out: pc.Output, dates: pd.DatetimeIndex) -> int:
     """Print the development window and check that its months are all in
     the panel (13 before it included); returns its length in months."""
     start = dev_start(dates)
     months = require_calendar(dates, start, pc.DEV_END)
-    out(f"  development window {start:%Y-%m} .. {pc.DEV_END:%Y-%m}: {months} months, sub-periods of "
-        f"{months / 3:.0f}; every month-end from 13 months before it is in the panel", key=True)
+    window = dev_window(dates)
+    if int(window.sum()) != months:
+        raise SystemExit(f"The panel's rows give {int(window.sum())} development return months, the calendar "
+                         f"{months}. No verdict")
+    out(f"  development return months {months}: {window_text(dates, window)}; every month-end from 13 months "
+        "before the window is in the panel (the registered gap's as rows without data)", key=True)
     return months
 
 
@@ -780,6 +938,8 @@ def analyse(data: StudyData, settings: Settings, window: np.ndarray | None = Non
         inside = data.dates[window]
         bounds = (inside[0], inside[-1]) if len(inside) else (pc.DEV_END, pc.DEV_END)
     months = require_calendar(data.dates, *bounds)
+    if int(window.sum()) != months:
+        raise SystemExit(f"The window has {int(window.sum())} rows for {months} return months. No verdict")
     rates = cost_rates(data)
     main = build_cell(data, CELLS[0], settings, rates)
     series = main.excess("paper")
@@ -789,11 +949,14 @@ def analyse(data: StudyData, settings: Settings, window: np.ndarray | None = Non
                          f"(at least {MIN_WINDOW_SHARE:.0%} and 12 are needed). No verdict")
     if any(book.missing for book in main.books.values()):
         raise SystemExit("An eligible name has no return in some month: the panel is inconsistent. No verdict")
+    if main.held[~decision_rows(data.dates)].any() or np.isfinite(series[~ip.step_rows(data.dates)]).any():
+        raise SystemExit("A book or a return reaches across the registered gap. No verdict")
     late = lookahead_check(data, CELLS[0], settings, main.held)
     if late:
         raise SystemExit("Look-ahead self-check failed: the holdings recomputed from truncated data differ on "
                          + ", ".join(str(d.date()) for d in late) + ". No verdict")
-    res: dict = {"window": window, "months": have, "main": main, "settings": settings, "dates": data.dates}
+    res: dict = {"window": window, "months": have, "main": main, "settings": settings, "dates": data.dates,
+                 "rates": rates}
     b2 = {basis: blend(data, B2_MIX, basis) for basis in BASES}
     if any(int(np.isfinite(b2[basis][window]).sum()) < have for basis in BASES):
         raise SystemExit("IJR or IJH lacks a Yahoo price in the window: B2 cannot be computed. No verdict")
@@ -831,24 +994,17 @@ def analyse(data: StudyData, settings: Settings, window: np.ndarray | None = Non
                 "net": s["ann"], "t": s["t"], "p": p_value(s["t"], 1 if spec.name == "main" else len(CELLS)),
                 "lo": s["lo"], "hi": s["hi"], "subs": s["subs"],
                 "adverse": annual(cell.excess(basis, "adverse")[window]),
-                "turnover": float(np.nanmean(book.turnover[window][1:])) if window.sum() > 1 else float("nan"),
+                "turnover": mean_turnover(book, window),
                 "mdd": pc.max_drawdown(cell.net_return(basis)[window]),
                 "alpha": MONTHS_PER_YEAR * alpha, "beta": beta, "alpha_t": alpha_t, "dsr": dsr,
             })
     res["table"] = table
 
-    ic = rank_ic(main.sig, data.rets["base"], main.eligible)
+    ic = rank_ic(main.sig, data.rets["base"], main.eligible, ip.step_rows(data.dates))
     res["ic"] = {"mean": float(np.nanmean(ic[window])), "t": pc.nw_t(ic[window], lags=NW_LAGS),
                  "months": int(np.isfinite(ic[window]).sum())}
 
-    lagged = build_cell(data, LAGGED, settings, rates)
-    res["lag"] = {}
-    for basis in BASES:
-        a, b = main.excess(basis), lagged.excess(basis)
-        both = window & np.isfinite(a) & np.isfinite(b)
-        kept_main, kept_lag = annual(a[both]), annual(b[both])
-        res["lag"][basis] = {"main": kept_main, "lagged": kept_lag, "months": int(both.sum()),
-                             "kept": kept_lag / kept_main if kept_main > 0 else float("nan")}
+    res["lag"] = lag_check(main, build_cell(data, LAGGED, settings, rates), window)
 
     shuffled = placebo(data, main, settings, window, settings.n_placebo)
     actual = annual(main.excess("paper", gross=True)[window])
@@ -928,9 +1084,8 @@ def decide(res: dict) -> tuple[str, list[tuple[str, str, bool]]]:
 
 def report_dev(out: pc.Output, res: dict, verdict: str, checks: list) -> None:
     rows, window, dates = res["rows"], res["window"], res["dates"]
-    inside = dates[window]
-    out(f"== Main cell against B1, {res['months']} months {inside[0]:%Y-%m} .. {inside[-1]:%Y-%m} "
-        "(points a year; sub-periods are thirds)", key=True)
+    out(f"== Main cell against B1, {res['months']} months {window_text(dates, window, parts=1)} joined end to end "
+        "(points a year; sub-periods are the thirds in order)", key=True)
     out("  basis  line                    mean      t   95% interval       sub-periods")
     labels = (("gross", "gross, base scenario"), ("net", "net, base scenario"), ("net_2x", "net, doubled cost"),
               ("optimistic", "net, optimistic exits"), ("adverse", "net, adverse exits"), ("vs_b2", "net, against B2"))
@@ -958,14 +1113,15 @@ def report_dev(out: pc.Output, res: dict, verdict: str, checks: list) -> None:
         "book's own; the exit scenarios are built for a long book, so its adverse column is not a lower bound")
     out("  sub-periods, net: " + "; ".join(f"{row['cell']}/{row['basis']} " + " / ".join(pts(x) for x in row["subs"])
                                             for row in res["table"]))
-    out("== Benchmarks and listings (mean return, points a year; not excess)")
+    out("== Benchmarks and listings (mean return, points a year; not excess; only the window's return months)")
     for row in res["listing"]:
         out(f"  {row['basis']:<5} {row['series']:<32} {pts(row['ann']):>7}  maxDD {row['mdd']:.1%}  "
             f"({row['months']} months)")
     ic, lag, shuffled, yahoo = res["ic"], res["lag"], res["placebo"], res["yahoo_only"]
     out("== Checks", key=True)
     out(f"  rank IC: mean {num(ic['mean'], 4)}, Newey-West t {num(ic['t'])} over {ic['months']} months", key=True)
-    out("  signal lagged one more month, net excess over the common months: " + "; ".join(
+    out(f"  signal lagged one more month, net excess over the {lag['paper']['months']} common months, neither "
+        "book's opening month: " + "; ".join(
         f"{basis} {pts(lag[basis]['lagged'])} against {pts(lag[basis]['main'])} "
         f"(kept {'n/a' if not np.isfinite(lag[basis]['kept']) else format(lag[basis]['kept'], '.0%')})"
         for basis in BASES), key=True)
@@ -1205,10 +1361,38 @@ def write_state(path: Path, fingerprint: str = "", dev_pass_run: str = "", holdo
     return path
 
 
+def gap_audit(world, res: dict) -> dict:
+    """How a development result treats the registered gap (selftest and
+    tests): requests made in it, the return months, the book at the last
+    month-end before it, and the first book after it, which must be bought
+    from cash at the full cost."""
+    dates, main = res["dates"], res["main"]
+    months = list(dates.strftime("%Y-%m"))
+    gap = ip.gap_months()
+    book = main.books["base"]
+    before = months.index((pd.Period(gap[0], freq="M") - 1).strftime("%Y-%m"))
+    later = [k for k in range(before + 1, len(months)) if main.held[k].any()]
+    opened = later[0] if later else None
+    full = False
+    if opened is not None and opened + 1 < len(months):
+        weight = 1.0 / res["settings"].n_top
+        bought = main.held[opened]
+        # from cash: every target weight is traded, at the name's rate on the decision day
+        full = bool(np.isclose(book.turnover[opened + 1], 0.5 * weight * bought.sum())
+                    and np.isclose(book.cost[opened + 1], weight * float(res["rates"][opened][bought].sum())))
+    return {"asked": sum(d.strftime("%Y-%m") in gap for d in world.requested_days()),
+            "months": int(res["window"].sum()),
+            "segments": " + ".join(f"{a} .. {b}" for a, b, _ in segments([months[k] for k in np.nonzero(res["window"])[0]])),
+            "held_before": int(main.held[before].sum()),
+            "opened": months[opened] if opened is not None else "never", "full_cost": full}
+
+
 def selftest() -> int:
     """The whole chain on two synthetic worlds, no network: one with a planted
     momentum effect (census passes, the effect is recovered, PASS) and one
-    without (not PASS, the placebo is centred)."""
+    without (not PASS, the placebo is centred).  Both serve no table in the
+    registered gap; each run must leave it unasked, count 164 return months
+    and reopen the book at 2018-07 from cash."""
     started = time.time()
     out = pc.Output()
     out("== Selftest of study 2: synthetic funds, no network; none of this is a result", key=True)
@@ -1240,6 +1424,14 @@ def selftest() -> int:
         out(f"  {label}: development {outcome.verdict}; gross excess {pts(gross)}, net "
             f"{pts(res['rows']['paper']['net']['ann'])}, t {num(res['rows']['paper']['net']['t'])}, "
             f"IC t {num(res['ic']['t'])}, placebo mean {pts(res['placebo']['mean'])}", key=True)
+        found = gap_audit(world, res)
+        out(f"  {label}: registered gap: {found['asked']} requests in it; return months {found['months']} "
+            f"({found['segments']}); held at the last month-end before it {found['held_before']}; second segment "
+            f"opened {found['opened']} at full cost: {found['full_cost']}", key=True)
+        if (found["asked"] or found["months"] != DEV_MONTHS or found["held_before"] or not found["full_cost"]
+                or found["segments"] != " + ".join(f"{a} .. {b}" for a, b in DEV_SEGMENTS)
+                or found["opened"] != "2018-07"):
+            problems.append(f"{label}: the registered gap is not handled as amendment 1 says: {found}")
         if premium and (outcome.verdict != PASS or gross < 12 * 0.5 * premium):
             problems.append(f"planted effect not recovered: {outcome.verdict}, gross {pts(gross)}")
         if not premium and (outcome.verdict == PASS or abs(res["placebo"]["mean"]) > PLACEBO_BIAS):
@@ -1256,7 +1448,8 @@ def selftest() -> int:
             out(f"  PROBLEM: {problem}", key=True)
         out.verdict("SELFTEST-FAILED", f"{len(problems)} problem(s)")
         return 1
-    out.verdict("SELFTEST-OK", "planted effect recovered, null world not passed, saved panel reloaded")
+    out.verdict("SELFTEST-OK", "planted effect recovered, null world not passed, saved panel reloaded, "
+                "registered gap kept")
     return 0
 
 

@@ -6,6 +6,7 @@ real security and nothing is downloaded.
 """
 import gzip
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -361,6 +362,160 @@ def test_an_endpoint_that_stops_serving_the_history_ends_the_run_early():
     assert max(asked) == "2007-08"                                        # June, July, August, then stop
     assert len(gone.requested_days()) <= 9 * 3 + 3 * 12                   # nine good months, three bad ones
     assert gone.yahoo_calls == []
+
+
+# ----------------------------------------------------------------------
+# Amendment 1: the registered gap 2017-01 .. 2017-06
+# ----------------------------------------------------------------------
+
+GAP_END = "2018-12-31"                  # 148 month-ends from 2006-09-29, six of them in the gap
+
+
+def span(first, last):
+    return [p.strftime("%Y-%m") for p in pd.period_range(first, last, freq="M")]
+
+
+def gap_world_of(**changes):
+    kwargs = dict(seed=4, n_small=40, n_mid=30, n_large=22, end=GAP_END, exit_rate=0.01,
+                  planted_splits=(("2017-03", 2.0),))
+    kwargs.update(changes)
+    return ip.SyntheticWorld(**kwargs)
+
+
+@pytest.fixture(scope="module")
+def gap_case():
+    """A world through the gap: it serves no table there (as the funds do),
+    a member splits 2-for-1 inside it and members leave during it."""
+    world = gap_world_of()
+    bundle = world.collect(pc.HoldoutGuard(), GAP_END, ETFS)
+    days = list(world.requested_days())
+    return SimpleNamespace(world=world, bundle=bundle, panel=ip.assemble(bundle, ETFS), days=days)
+
+
+def test_the_gap_helpers_read_calendar_months_not_rows():
+    assert ip.REGISTERED_GAP == ("2017-01", "2017-06") and ip.gap_months() == span("2017-01", "2017-06")
+    assert ip.gap_months(()) == [] and ip.gap_months(("2010-02", "2010-03")) == ["2010-02", "2010-03"]
+    dates = pd.DatetimeIndex(ip.month_end_days("2016-10-01", "2017-09-30"))
+    assert ip.in_gap(dates).tolist() == [False] * 3 + [True] * 6 + [False] * 3
+    assert ip.adjacent_steps(dates).tolist() == [True, True] + [False] * 7 + [True, True]
+    skipped = dates[~ip.in_gap(dates)]                     # rows that jump from 2016-12 to 2017-07
+    assert ip.adjacent_steps(skipped).tolist() == [True, True, False, True, True]
+    assert ip.step_rows(skipped).tolist() == [False, True, True, False, True, True]
+    full = pd.DatetimeIndex(ip.month_end_days("2016-01-01", "2018-12-31"))
+    months = list(full.strftime("%Y-%m"))
+    assert [m for m, ok in zip(months, ip.gap_free(full, 12)) if not ok] == span("2017-01", "2018-06")
+    assert [m for m, ok in zip(months, ip.gap_free(full, 0, 1)) if not ok] == span("2016-12", "2017-06")
+    assert [m for m, ok in zip(months, ip.gap_free(full, 12, -1)) if not ok] == span("2017-02", "2018-06")
+    assert ip.gap_free(full, 12, gap=()).all() and ip.adjacent_steps(full, gap=()).all()
+    assert ip.nominal_month_end("2017-04") == pd.Timestamp("2017-04-28")
+
+
+def test_the_registered_gap_is_never_requested_and_is_a_row_without_data(gap_case):
+    world, bundle, panel = gap_case.world, gap_case.bundle, gap_case.panel
+    assert gap_case.days and not [d for d in gap_case.days if d.strftime("%Y-%m") in ip.gap_months()]
+    logged = bundle.log[bundle.log["status"] == "gap"]
+    assert sorted(set(logged["month"])) == ip.gap_months() and len(logged) == 6 * 3
+    assert logged["asof"].isna().all() and (logged["rows"] == 0).all()
+    assert ip.snapshot_coverage(bundle.log) == (142 * 3, 142 * 3)          # the gap is in neither count
+    blank = ip.in_gap(panel.dates)
+    assert list(panel.dates[blank]) == [pd.Timestamp(d) for d in ("2017-01-31", "2017-02-28", "2017-03-31",
+                                                                    "2017-04-28", "2017-05-31", "2017-06-30")]
+    assert len(panel.dates) == world.T == 148 and panel.stats["missing_months"] == []
+    assert panel.stats["gap_months"] == ip.gap_months() and panel.stats["gap_lines_ignored"] == 0
+    assert not np.isfinite(panel.price.to_numpy()[blank]).any() and not panel.pool.to_numpy()[blank].any()
+    for fund in ip.FUNDS:
+        assert not panel.member[fund].to_numpy()[blank].any()
+        assert not np.isfinite(panel.units[fund].to_numpy()[blank]).any()
+    # the world serves nothing there, like the funds; one that would serve the gap is not asked either
+    points = lambda doc: doc["componentsByNameMap"]["holdings"]["containersByNameMap"]["all"]["dataPointsByNameMap"]  # noqa: E731
+    assert points(world.document("IJR", "2017-03-31"))["ticker"]["value"] is None
+    serving = gap_world_of(gap=())
+    assert isinstance(points(serving.document("IJR", "2017-03-31"))["ticker"]["value"], list)
+    same = serving.collect(pc.HoldoutGuard(), GAP_END, ETFS)
+    assert serving.requested_days() == gap_case.days and same.fingerprint == bundle.fingerprint
+    # lines dated in the gap (never requested) would be ignored by the panel, not used
+    extra = bundle.holdings.tail(30).assign(date=pd.Timestamp("2017-03-31"), month="2017-03")
+    odd = ip.build_panel(pd.concat([bundle.holdings, extra], ignore_index=True))
+    assert odd.stats["gap_lines_ignored"] == 30 and not np.isfinite(odd.price.to_numpy()[ip.in_gap(odd.dates)]).any()
+    pd.testing.assert_frame_equal(odd.ret, ip.build_panel(bundle.holdings).ret)
+
+
+def naive_steps(dates, gap=None):
+    """Every pair of neighbouring rows a step: what reading rows as months
+    would do if the gap's rows were missing."""
+    return np.ones(max(len(dates) - 1, 0), dtype=bool)
+
+
+def test_no_return_split_exit_or_fall_spans_the_gap(gap_case, monkeypatch):
+    world, bundle, panel = gap_case.world, gap_case.bundle, gap_case.panel
+    months = list(panel.dates.strftime("%Y-%m"))
+    last, first = months.index("2016-12"), months.index("2017-07")
+    ret = panel.ret.to_numpy()
+    assert not np.isfinite(ret[last + 1:first + 1]).any()          # into every gap row and into 2017-07
+    assert np.isfinite(ret[first + 1]).sum() > 50 and np.isfinite(ret[last]).sum() > 50
+    # the 2-for-1 split inside the gap is never looked for; both sides are the company's true returns
+    company, month, ratio = world.planted_splits[0]
+    assert months[month] == "2017-03" and ratio == 2.0
+    sid = sid_of(panel, world, company)
+    assert not (panel.splits["sid"] == sid).any() and (panel.factor[sid].to_numpy() == 1.0).all()
+    r = panel.ret[sid].to_numpy()
+    ok = np.isfinite(r)
+    np.testing.assert_allclose(r[ok], world.true_ret[ok, company], atol=3e-3)
+    assert ok[3:last + 1].all() and ok[first + 1:].all()
+    # no exit for want of a file in the gap, none for a name gone by 2017-07
+    exits = panel.exits
+    assert not (exits["date"] == panel.dates[last]).any() and not (exits["next_date"] == panel.dates[first]).any()
+    left_in_gap = {world.name[c] for c, k, _ in world.exits if last <= k < first and world.fund[last, c] in (1, 2)}
+    assert left_in_gap and not left_in_gap & set(exits["name"])
+    # the 12-month fall is read only over twelve months clear of the gap
+    near = exits[(exits["date"] >= pd.Timestamp("2017-07-01")) & (exits["date"] < pd.Timestamp("2018-07-01"))]
+    assert len(near) and near["drop12"].isna().all()
+    assert exits.loc[exits["date"] < pd.Timestamp("2016-12-01"), "drop12"].notna().any()      # read elsewhere
+    # control: with the steps read from neighbouring rows and no registered gap, all of it would reach across
+    monkeypatch.setattr(ip, "REGISTERED_GAP", ())
+    monkeypatch.setattr(ip, "adjacent_steps", naive_steps)
+    naive = ip.assemble(bundle, ETFS)
+    rows = list(naive.dates.strftime("%Y-%m"))
+    k = rows.index("2017-07")
+    assert rows[k - 1] == "2016-12" and np.isfinite(naive.ret.to_numpy()[k]).sum() > 50
+    assert left_in_gap <= set(naive.exits.loc[naive.exits["next_date"] == naive.dates[k], "name"])
+
+
+def dark_world(months):
+    """A world whose funds also serve no table on the month-ends ``months``."""
+    world = gap_world_of(n_small=30, n_mid=25, planted_splits=())
+    served = world.document
+    world.document = lambda fund, day: served(fund, "1999-01-29" if pd.Timestamp(day).strftime("%Y-%m") in months
+                                              else day)
+    return world
+
+
+def test_the_tableless_stop_counts_requested_month_ends_only():
+    """Three requested month-ends in a row without a table stop the run, the
+    gap between them neither counting nor resetting the count."""
+    world = dark_world({"2016-11", "2016-12", "2017-07"})
+    with pytest.raises(SystemExit) as stop:
+        world.collect(pc.HoldoutGuard(), GAP_END, ETFS)
+    assert f"{ip.MAX_TABLELESS_MONTHS} month-ends in a row (last 2017-07" in str(stop.value)
+    asked = {d.strftime("%Y-%m") for d in world.requested_days()}
+    assert max(asked) == "2017-07" and not asked & set(ip.gap_months())
+    # two of them: no stop; both are missing from the count and from the panel, the gap is not
+    world = dark_world({"2016-12", "2017-07"})
+    bundle = world.collect(pc.HoldoutGuard(), GAP_END, ETFS)
+    assert ip.snapshot_coverage(bundle.log) == (142 * 3 - 6, 142 * 3)
+    panel = ip.build_panel(bundle.holdings)
+    assert panel.stats["missing_months"] == ["2016-12", "2017-07"] and panel.stats["gap_months"] == ip.gap_months()
+
+
+def test_a_continued_download_logs_the_gap_and_asks_nothing(gap_case):
+    """A holdout run extends a development bundle: its gap months stay 'gap'."""
+    clock = ip._FakeClock()
+    fetcher = ip.Fetcher(pc.HoldoutGuard(), transport=gap_case.world.transport, sleep=clock.sleep, clock=clock)
+    holdings, log = ip.download_holdings(pc.HoldoutGuard(), GAP_END, fetcher, known=gap_case.bundle.holdings)
+    assert fetcher.requests == 0 and len(holdings) == len(gap_case.bundle.holdings)
+    in_gap = log["month"].isin(ip.gap_months())
+    assert set(log.loc[in_gap, "status"]) == {"gap"} and set(log.loc[~in_gap, "status"]) == {"reused"}
+    assert ip.snapshot_coverage(log) == (142 * 3, 142 * 3)
 
 
 # ----------------------------------------------------------------------

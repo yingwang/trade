@@ -17,7 +17,9 @@ What this module does, in the order a run does it:
    ``MAX_STEP_BACK`` times).  Every dated request passes
    ``HoldoutGuard.check`` before its URL exists.  User-Agent "Mozilla/5.0"
    and nothing else, at least 1.5 s between requests, bounded retries, and a
-   SystemExit after ``MAX_REFUSALS`` refusals in a row.
+   SystemExit after ``MAX_REFUSALS`` refusals in a row.  The month-ends of
+   ``REGISTERED_GAP`` (amendment 1: no table exists for 2017-01 .. 2017-06)
+   are never asked for.
 2. ``parse_holdings``: equity lines only.  Cash, money market, futures and
    collateral have another asset class; warrants have no price.  A swap line
    cannot be told from the physical line in this JSON (verified on the
@@ -39,7 +41,9 @@ What this module does, in the order a run does it:
    membership; splits from the month-to-month ratio of units held divided by
    the fund's median ratio (creations and redemptions move every line
    alike), snapped to a usual ratio and confirmed by the price moving the
-   other way; a step across funds from the price ratio alone.
+   other way; a step across funds from the price ratio alone.  The gap's
+   month-ends are rows without data, so rows stay consecutive months and
+   nothing (return, split, exit, Yahoo comparison) spans the gap.
 5. ``attach_market``: a Yahoo series is accepted for a security only when its
    monthly returns agree with the file's, and then settles the split factors
    of its steps (splits the units missed, stock dividends, false splits);
@@ -90,6 +94,7 @@ PANEL_START = pd.Timestamp("2006-09-29")                  # verified: all three 
 HOLDOUT_END = pd.Timestamp("2026-11-30")                  # last month-end of the holdout period
 YAHOO_TOL = 0.01                                          # file and Yahoo monthly returns "agree" within 1%
 FAILURE_DROP = -0.60                                      # a fall of more than 60% over the prior 12 months
+FALL_MONTHS = 12                                          # ... those 12 months
 SCENARIOS = ("base", "optimistic", "adverse_held", "adverse_bench")
 #                     base  optimistic  adverse, held  adverse, only in the benchmark
 EXIT_RETURNS = {
@@ -97,6 +102,10 @@ EXIT_RETURNS = {
     "failure": (-0.30, 0.00, -1.00, 0.00),
     "unknown": (-0.10, 0.05, -1.00, 0.05),
 }
+# Amendment 1 (修订一, 2026-12-08): IJR and IJH serve no holdings table for any day of these months.  Their
+# month-ends are never requested, stay out of the snapshot gate, and are rows without data in the panel, so
+# the rows remain consecutive calendar months and no step, lag or exit reaches across them.
+REGISTERED_GAP = ("2017-01", "2017-06")                    # first and last month, inclusive
 
 # -- left open by the pre-registration, fixed here before the first run --
 USER_AGENT = "Mozilla/5.0"
@@ -157,6 +166,9 @@ CONSTANTS = {
                 f"is retried like a network error), stop after {MAX_REFUSALS} refusals (403/429), "
                 f"{MAX_FAILURES_IN_A_ROW} failed URLs in a row or {MAX_TABLELESS_MONTHS} month-ends in a row "
                 "without any table; the ticker list is fetched before the holdings",
+    "REGISTERED_GAP": f"{REGISTERED_GAP[0]} .. {REGISTERED_GAP[1]} (amendment 1): never requested, logged 'gap', "
+                      "not in the snapshot count; the tableless stop counts requested month-ends only; rows "
+                      "without data, so no return, split, exit, Yahoo check or 12-month fall spans it",
     "EQUITY_LINES": "asset class Equity (or none), an identifier, a positive price and positive units; lines "
                     "with one identifier are merged, units summed (a swap line is not marked in this JSON); two "
                     f"such lines priced more than {PRICE_CONFLICT_TOL:.1%} apart are not added up: the one worth "
@@ -228,6 +240,60 @@ def month_end_days(start, end) -> list[pd.Timestamp]:
         if start <= day <= end:
             days.append(day)
     return days
+
+
+def nominal_month_end(month: str) -> pd.Timestamp:
+    """The last business day of a month given as YYYY-MM."""
+    period = pd.Period(month, freq="M")
+    return month_end_days(period.start_time, period.end_time)[0]
+
+
+def gap_months(gap=None) -> list[str]:
+    """The registered gap as YYYY-MM strings.  ``gap`` (first, last) stands
+    in for ``REGISTERED_GAP``, which is read when called; ``()`` is no gap."""
+    gap = REGISTERED_GAP if gap is None else gap
+    if not gap:
+        return []
+    return [p.strftime("%Y-%m") for p in pd.period_range(gap[0], gap[1], freq="M")]
+
+
+def _month_numbers(dates) -> np.ndarray:
+    index = pd.DatetimeIndex(dates)
+    return np.asarray(index.year * 12 + index.month - 1, dtype=np.int64)
+
+
+def in_gap(dates, gap=None) -> np.ndarray:
+    """Per row: its month is a month of the registered gap."""
+    months = set(gap_months(gap))
+    return np.array([pd.Timestamp(d).strftime("%Y-%m") in months for d in dates], dtype=bool)
+
+
+def gap_free(dates, back: int, ahead: int = 0, gap=None) -> np.ndarray:
+    """Per row t: none of the calendar months m(t) - ``back`` .. m(t) +
+    ``ahead`` is a month of the registered gap.  Calendar months, not rows,
+    so the answer holds whatever rows the panel has."""
+    m = _month_numbers(dates)
+    g = _month_numbers([pd.Timestamp(f"{month}-01") for month in gap_months(gap)])
+    if not len(g) or not len(m):
+        return np.ones(len(m), dtype=bool)
+    lo, hi = m - back, m + ahead
+    return ~((g[None, :] >= lo[:, None]) & (g[None, :] <= hi[:, None])).any(axis=1)
+
+
+def adjacent_steps(dates, gap=None) -> np.ndarray:
+    """Per step from row k to row k + 1 (T - 1 values): the two month-ends
+    are consecutive calendar months and neither lies in the registered gap.
+    Only such a pair of month-ends gives a return, a split, an exit or a
+    linkage count."""
+    if len(dates) < 2:
+        return np.zeros(0, dtype=bool)
+    gapped = in_gap(dates, gap)
+    return (np.diff(_month_numbers(dates)) == 1) & ~gapped[:-1] & ~gapped[1:]
+
+
+def step_rows(dates, gap=None) -> np.ndarray:
+    """Per row k (T values): the step from k - 1 into k is ``adjacent_steps``."""
+    return np.r_[False, adjacent_steps(dates, gap)] if len(dates) else np.zeros(0, dtype=bool)
 
 
 # ----------------------------------------------------------------------
@@ -484,10 +550,16 @@ def download_holdings(guard: pc.HoldoutGuard, end, fetcher: Fetcher, known: pd.D
     days = month_end_days(PANEL_START, end)
     known_until = max((month for month, _ in have), default="")
     known_date = {} if known is None else dict(zip(known["month"], known["date"]))
-    tableless = 0                                # month-ends in a row on which no fund gave a table
+    skipped = set(gap_months())
+    tableless = 0                                # requested month-ends in a row on which no fund gave a table
     for number, nominal in enumerate(days):
         month = nominal.strftime("%Y-%m")
         asof: pd.Timestamp | None = None
+        if month in skipped:                     # the registered gap: never asked, not in the snapshot gate,
+            for fund in FUNDS:                   # and neither counts toward nor resets the tableless stop
+                log.append({"month": month, "fund": fund, "day": nominal, "asof": pd.NaT, "status": "gap",
+                            "rows": 0, "merged": 0, "steps": 0, "conflicts": 0, "mismatch": 0})
+            continue
         if month <= known_until:                 # a month of the known bundle: kept as it is, never asked again
             for fund in FUNDS:
                 reused = (month, fund) in have
@@ -511,7 +583,8 @@ def download_holdings(guard: pc.HoldoutGuard, end, fetcher: Fetcher, known: pd.D
                 day = previous_business_day(day)
         tableless = 0 if asof is not None else tableless + 1
         if tableless >= MAX_TABLELESS_MONTHS:
-            mismatched = sum(int(e.get("mismatch", 0)) for e in log[-3 * tableless:])
+            asked = [e for e in log if e["status"] != "gap"]
+            mismatched = sum(int(e.get("mismatch", 0)) for e in asked[-len(FUNDS) * tableless:])
             raise SystemExit(f"No fund gave a holdings table on {tableless} month-ends in a row (last {month}; "
                              f"{mismatched} answers were dated another day): the endpoint no longer serves the "
                              f"history; stopped after {fetcher.requests} requests. No verdict")
@@ -531,8 +604,10 @@ def download_holdings(guard: pc.HoldoutGuard, end, fetcher: Fetcher, known: pd.D
 
 
 def snapshot_coverage(log: pd.DataFrame) -> tuple[int, int]:
-    """(snapshots in hand, snapshots expected) of a fetch log."""
-    return int(log["status"].isin(["ok", "reused"]).sum()), int(len(log))
+    """(snapshots in hand, snapshots expected) of a fetch log.  The month-ends
+    of the registered gap (status "gap") are in neither count."""
+    counted = log[log["status"] != "gap"]
+    return int(counted["status"].isin(["ok", "reused"]).sum()), int(len(counted))
 
 
 # ----------------------------------------------------------------------
@@ -883,7 +958,9 @@ def detect_splits(price: pd.DataFrame, units: dict[str, pd.DataFrame],
     candidate split ratio and ``split_decision`` decides.  A security that
     changed fund between the two (IJR to IJH, IJH to IVV, or back) has no
     units ratio; ``cross_fund_factor`` looks at its price ratio alone.
-    Candidates that were not taken are appended to ``candidates``."""
+    Candidates that were not taken are appended to ``candidates``.  Only
+    pairs of consecutive month-ends outside the registered gap are steps: a
+    split inside the gap is never looked for (nothing spans it)."""
     P = price.to_numpy(dtype=float)
     T, N = P.shape
     factor = np.ones((T, N))
@@ -892,10 +969,12 @@ def detect_splits(price: pd.DataFrame, units: dict[str, pd.DataFrame],
     rank = np.full((T, N), -1)
     with np.errstate(divide="ignore", invalid="ignore"):
         p = P[1:] / P[:-1]
+        p[~adjacent_steps(price.index)] = np.nan
         for number, (fund, frame) in enumerate(units.items()):
             U = frame.to_numpy(dtype=float)
             rank = np.where(np.isfinite(U), np.maximum(rank, FUND_RANK.get(fund, number)), rank)
             u = U[1:] / U[:-1]
+            u[~np.isfinite(p)] = np.nan
             seen |= np.isfinite(u)
             enough = np.isfinite(u).sum(axis=1) >= SPLIT_MIN_NAMES
             median = np.full(T - 1, np.nan)
@@ -941,10 +1020,18 @@ def panel_fingerprint(holdings: pd.DataFrame) -> str:
 
 
 def build_panel(holdings: pd.DataFrame) -> Panel:
-    """Everything that follows from the holdings alone."""
+    """Everything that follows from the holdings alone.
+
+    The month-ends of the registered gap that lie inside the panel are rows
+    without data (no price, no units, no member), so the rows stay
+    consecutive calendar months; lines dated in the gap (never requested)
+    would be ignored.  The fingerprint is over all the lines given."""
     if not len(holdings):
         raise SystemExit("No holdings in hand: the panel cannot be built. No verdict")
-    linked, links, stats = link_securities(holdings)
+    gapped = set(gap_months())
+    in_the_gap = holdings["month"].isin(gapped).to_numpy()
+    linked, links, stats = link_securities(holdings[~in_the_gap] if in_the_gap.any() else holdings)
+    stats["gap_lines_ignored"] = int(in_the_gap.sum())
     funds_by_month = linked.groupby("month")["fund"].agg(set)
     months = sorted(m for m, funds in funds_by_month.items() if set(POOL_FUNDS) <= funds)
     if len(months) < 14:
@@ -957,7 +1044,12 @@ def build_panel(holdings: pd.DataFrame) -> Panel:
     month_date = cal[cal["fund"] == POOL_FUNDS[0]].groupby("month")["date"].first().reindex(months)
     stats["off_date_lines"] = int((cal["date"] != cal["month"].map(month_date)).sum())
     cal = cal[cal["date"] == cal["month"].map(month_date)]
-    dates = pd.DatetimeIndex(month_date.to_numpy(), name="date")
+    blank = sorted(m for m in gapped if months[0] < m < months[-1])          # rows without data
+    stats["gap_months"] = blank
+    if blank:
+        month_date = pd.concat([month_date, pd.Series({m: nominal_month_end(m) for m in blank})]).sort_index()
+        months = list(month_date.index)
+    dates = pd.DatetimeIndex(pd.to_datetime(month_date.to_numpy()), name="date")
     sids = np.sort(cal["sid"].unique())
     per_fund = cal.groupby(["month", "fund", "sid"], sort=False).agg(price=("price", "first"), units=("units", "sum"))
     per_fund = per_fund.reset_index()
@@ -975,7 +1067,7 @@ def build_panel(holdings: pd.DataFrame) -> Panel:
     rejected: list[dict] = []
     factor, splits = detect_splits(price, units, rejected)
     adj = price * factor.cumprod(axis=0)
-    ret = adj / adj.shift(1) - 1.0
+    ret = step_returns(adj)
     stats["missing_months"] = missing_months(dates, dates[0], dates[-1])
 
     first_last = cal.groupby("sid")["date"].agg(["min", "max"])
@@ -996,6 +1088,14 @@ def build_panel(holdings: pd.DataFrame) -> Panel:
                  adj=adj, ret=ret, info=info, links=links, splits=splits, stats=stats,
                  fingerprint=panel_fingerprint(holdings), labels=labels,
                  split_candidates=pd.DataFrame(rejected, columns=SPLIT_CANDIDATE_COLUMNS))
+
+
+def step_returns(adj: pd.DataFrame) -> pd.DataFrame:
+    """Return of the step into each month-end, only where the step joins two
+    consecutive months outside the registered gap (``step_rows``)."""
+    ret = adj / adj.shift(1) - 1.0
+    ret.iloc[~step_rows(adj.index)] = np.nan
+    return ret
 
 
 def missing_months(dates, start, end) -> list[str]:
@@ -1206,7 +1306,7 @@ def yahoo_agreement(panel: Panel, exclude: np.ndarray | None = None) -> dict:
     yret = panel.yret.to_numpy(dtype=float)
     pool = panel.pool.to_numpy()
     in_pool = pool & np.vstack([np.zeros((1, pool.shape[1]), dtype=bool), pool[:-1]])
-    both = np.isfinite(yret) & np.isfinite(file_ret) & in_pool
+    both = np.isfinite(yret) & np.isfinite(file_ret) & in_pool & step_rows(panel.dates)[:, None]
     if exclude is not None:
         both &= ~exclude
     return {"months_compared": int(both.sum()),
@@ -1230,6 +1330,7 @@ def refine_splits(panel: Panel) -> np.ndarray:
     with np.errstate(divide="ignore", invalid="ignore"):
         implied = np.full(F.shape, np.nan)
         implied[1:] = (1.0 + Y[1:]) / (P[1:] / P[:-1])
+    implied[~step_rows(panel.dates)] = np.nan            # no factor is read over the registered gap
     look = np.isfinite(implied) & accepted[None, :]
     look &= ~(np.abs(np.log(np.where(implied > 0, implied, np.nan))) <= math.log(1.0 + YAHOO_TOL)) | (F != 1.0)
     added, removed = [], []
@@ -1267,7 +1368,7 @@ def refine_splits(panel: Panel) -> np.ndarray:
                                            ignore_index=True)
     panel.factor = pd.DataFrame(F, index=panel.dates, columns=panel.sids)
     panel.adj = panel.price * panel.factor.cumprod(axis=0)
-    panel.ret = panel.adj / panel.adj.shift(1) - 1.0
+    panel.ret = step_returns(panel.adj)
     panel.stats.update(counts)
     panel.stats["split_events"] = int(len(panel.splits))
     panel.yahoo_stats.update(yahoo_agreement(panel, changed))
@@ -1308,14 +1409,24 @@ def merger_end(index: dict, ticker: str, name: str, last_seen: pd.Timestamp, fir
 
 def classify_exits(panel: Panel, tiingo: pd.DataFrame) -> pd.DataFrame:
     """One row per exit: a pool member on a month-end with no file price on
-    the next one, in any of the three funds.  Needs ``verify_yahoo`` first."""
+    the next one, in any of the three funds.  Needs ``verify_yahoo`` first.
+
+    Only a pair of consecutive month-ends outside the registered gap can
+    hold an exit: a member of the last month-end before the gap is not an
+    exit for want of a file in the gap, and a name gone by the first one
+    after it has no exit return (no book or pool holds anything across the
+    gap).  The 12-month fall is read only over 12 calendar months clear of
+    the gap."""
     dates = panel.dates
     price = panel.price.to_numpy(dtype=float)
     adj = panel.adj.to_numpy(dtype=float)
     pool = panel.pool.to_numpy()
     yret = panel.yret.to_numpy(dtype=float)
     index = tiingo_index(tiingo)
-    gone = pool[:-1] & ~np.isfinite(price[1:])
+    gone = pool[:-1] & ~np.isfinite(price[1:]) & adjacent_steps(dates)[:, None]
+    months = _month_numbers(dates)
+    clear = gap_free(dates, FALL_MONTHS)
+    back = FALL_MONTHS
     rows: list[dict] = []
     for k, j in zip(*np.nonzero(gone)):
         sid = int(panel.sids[j])
@@ -1324,8 +1435,9 @@ def classify_exits(panel: Panel, tiingo: pd.DataFrame) -> pd.DataFrame:
                "exchange": exchange, "source": "class", "cls": "unknown", "value": np.nan,
                "q_suffix": is_q_ticker(ticker), "otc": bool(OTC_TAG.search(exchange or "")), "drop12": np.nan,
                "tiingo_end": pd.NaT}
-        if k >= 12 and np.isfinite(adj[k - 12, j]) and adj[k - 12, j] > 0:
-            row["drop12"] = float(adj[k, j] / adj[k - 12, j] - 1.0)
+        if (k >= back and clear[k] and months[k] - months[k - back] == back and np.isfinite(adj[k - back, j])
+                and adj[k - back, j] > 0):
+            row["drop12"] = float(adj[k, j] / adj[k - back, j] - 1.0)
         if np.isfinite(yret[k + 1, j]):
             row.update(source="yahoo", cls="measured", value=float(yret[k + 1, j]))
         elif row["q_suffix"] or row["otc"] or (np.isfinite(row["drop12"]) and row["drop12"] < FAILURE_DROP):
@@ -1545,6 +1657,12 @@ class SyntheticWorld:
     12-1 return, so the top sixth earns about 0.83 x ``premium`` a month more
     than the average.  Every fund's units move together each month
     (creations).  Nothing here resembles a real security.
+
+    Like the real endpoint, the funds serve an empty table on every day of
+    the months in ``gap`` (by default the registered gap; ``()`` serves
+    them), while the companies go on trading, leaving and splitting through
+    it.  ``planted_splits`` adds splits ((YYYY-MM, ratio), ...) of steady
+    members, for example inside the gap.
     """
 
     BURN = 13
@@ -1552,13 +1670,15 @@ class SyntheticWorld:
     def __init__(self, seed: int = 11, start="2006-09-29", end="2022-12-30", n_small: int = 360, n_mid: int = 240,
                  n_large: int = 60, premium: float = 0.0, vol: float = 0.09, exit_rate: float = 0.004,
                  n_splits: int = 8, n_isin_changes: int = 4, closed: tuple[str, ...] = ("2012-10-31",),
-                 swaps_from="2021-01-01", exit_odds: tuple[float, float, float, float] = (0.50, 0.15, 0.25, 0.10)) -> None:
+                 swaps_from="2021-01-01", exit_odds: tuple[float, float, float, float] = (0.50, 0.15, 0.25, 0.10),
+                 gap=None, planted_splits: tuple[tuple[str, float], ...] = ()) -> None:
         rng = np.random.default_rng(seed)
         closed_days = {pd.Timestamp(d) for d in closed}
         nominal = month_end_days(start, end)
         self.nominal = nominal
         self.dates = [previous_business_day(d) if d in closed_days else d for d in nominal]
         self.closed = closed_days
+        self.dark = set(gap_months(gap))                      # months served without a table
         self.swaps_from = pd.Timestamp(swaps_from)
         T, B = len(self.dates), self.BURN
         members = n_small + n_mid + n_large
@@ -1604,6 +1724,13 @@ class SyntheticWorld:
         if self.isin_changes:                                 # one ISIN change comes with a reverse split
             company, month = self.isin_changes[0]
             self.splits.append((company, month, 0.25))
+        months = [d.strftime("%Y-%m") for d in self.dates]
+        used = {c for c, _, _ in self.splits} | {c for c, _ in self.isin_changes}
+        held_all = [int(i) for i in np.nonzero((fund > 0).all(axis=0))[0] if int(i) not in used]
+        self.planted_splits: list[tuple[int, int, float]] = []
+        for n, (month, ratio) in enumerate(planted_splits):   # in some fund all along, no other event
+            self.planted_splits.append((held_all[len(held_all) - 1 - n], months.index(month), float(ratio)))
+        self.splits.extend(self.planted_splits)
         split_cum = np.ones((T, M))
         for company, month, ratio in self.splits:
             split_cum[month:, company] *= ratio
@@ -1643,7 +1770,8 @@ class SyntheticWorld:
         self.ticker = [f"Z{letters(i)}" for i in range(M)]
         self.name = [f"SYNTH {letters(i)}{letters(i * 7 + 3)} CORP" for i in range(M)]
         self.dead_kind = {company: kind for company, _, kind in self.exits}
-        plain = [int(i) for i in picks[n_splits + n_isin_changes:]]      # stable members with no event
+        planted = {c for c, _, _ in self.planted_splits}
+        plain = [int(i) for i in picks[n_splits + n_isin_changes:] if int(i) not in planted]   # no event
         self.no_isin = plain[0] if plain else -1                         # a line that never has an ISIN
         self.unlabelled = plain[1] if len(plain) > 1 else -1             # a line without ticker and asset class
         self.dividend = rng.uniform(0.0, 0.04, M) / 12.0
@@ -1699,7 +1827,7 @@ class SyntheticWorld:
         day = pd.Timestamp(day)
         columns = ("ticker", "issueName", "assetClass", "isin", "cusip", "sedol", "exchange", "unitPrice", "unitsHeld")
         latest = int(self.dates[-1].strftime("%Y%m%d"))
-        if fund not in FUNDS or day not in self.dates:
+        if fund not in FUNDS or day not in self.dates or day.strftime("%Y-%m") in self.dark:
             points = {name: {"value": None} for name in columns}
             points["asOfDate"] = {"value": latest}
         else:

@@ -647,6 +647,12 @@ def test_loading_without_a_calendar_gives_no_verdict(planted):
 
 
 def _run_main(monkeypatch, tmp_path, capsys, inputs, argv):
+    # The committed state file records real runs (the gate's, for one). Unless a test sets up its own state file,
+    # run against a fresh one kept outside tmp_path, which holds only the script's outputs.
+    if Path(pc.STATE_PATH).resolve() == Path(pc.__file__).resolve().with_name("prereg_1208_state.json"):
+        fresh = tmp_path.parent / f"{tmp_path.name}-state.json"
+        fresh.write_text(json.dumps(pc.initial_state()), encoding="utf-8")
+        monkeypatch.setattr(pc, "STATE_PATH", fresh)
     sources = _Sources(inputs)
     monkeypatch.setattr(ls, "load_inputs", sources.load)
     monkeypatch.setattr(ls, "OUT_DIR", tmp_path)

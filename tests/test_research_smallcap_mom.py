@@ -132,6 +132,12 @@ def test_census_prints_the_fingerprint_and_no_return_sorted_by_signal(planted_ce
     for gate in ("snapshots", "linkage", "replication", "yahoo", "unknown exits"):
         assert f"  [ok] {gate}: " in printed
     assert "== By year" in printed and "== Exits" in printed
+    # amendment 1: the gap is not asked for, not counted, and breaks the pair 2016-12 / 2017-07
+    assert not [d for d in census.world.requested_days() if d.strftime("%Y-%m") in ip.gap_months()]
+    assert ("registered gap (amendment 1) 2017-01 .. 2017-06: 6 month-ends are rows without data, 18 fund "
+            "month-ends were not requested") in printed
+    assert "  [ok] snapshots: 570/570 fund month-ends fetched" in printed and "18 of the registered gap" in printed
+    assert "over 188 pairs of consecutive month-ends" in printed and "on the 164 return months" in printed
     assert census.used < pc.BODY_LIMIT and "output budget reached" not in census.text
     assert sorted(p.name for p in (census.root / "detail").iterdir()) == [
         "smallcap_census_exits.csv", "smallcap_census_links.csv", "smallcap_census_splits.csv"]
@@ -147,10 +153,18 @@ def test_each_census_gate_can_fail(planted_panel):
         return [g["name"] for g in gates if not g["ok"]]
 
     assert failed() == []
+    # 195 pairs of month-ends, less the 7 that touch the gap; rows that skipped it would still not pair 2016-12
+    # with 2017-07 (calendar months, not rows)
+    linkage = {g["name"]: g for g in sm.census_gates(panel, data, log)}["linkage"]
+    assert "over 188 pairs" in linkage["text"] and "worst month 2017" not in linkage["text"]
+    skipped = keep_rows(data, np.nonzero(~ip.in_gap(data.dates))[0])
+    again = {g["name"]: g for g in sm.census_gates(panel, skipped, log)}
+    assert "over 188 pairs" in again["linkage"]["text"] and again["linkage"]["value"] == linkage["value"]
+    assert "on the 164 return months" in again["replication"]["text"]
     lost = log.copy()
-    lost.loc[lost.index[:11], "status"] = "failed"                 # 577/588 = 98.1%
+    lost.loc[lost.index[:11], "status"] = "failed"                 # 559/570 = 98.1% (the gap's 18 not counted)
     assert failed(log=lost) == []
-    lost.loc[lost.index[:13], "status"] = "failed"                 # 575/588 = 97.8%
+    lost.loc[lost.index[:13], "status"] = "failed"                 # 557/570 = 97.7%
     assert failed(log=lost) == ["snapshots"]
 
     rng = np.random.default_rng(0)
@@ -161,6 +175,18 @@ def test_each_census_gate_can_fail(planted_panel):
     drift = data.etf_close.copy()
     drift["IJR"] = drift["IJR"] * np.exp(0.001 * np.arange(len(drift)))        # 1.2 points a year
     assert failed(data=replace(data, etf_close=drift)) == ["replication"]
+    # only the 164 return months count: a gap of 12 points a year in 2017-01 .. 2018-07 is not seen ...
+    dates = data.dates
+    outside = np.asarray((dates >= pd.Timestamp("2017-01-01")) & (dates <= pd.Timestamp("2018-07-31")))
+    bumped = data.etf_close.copy()
+    bumped["IJR"] = bumped["IJR"] * np.exp(np.cumsum(np.where(outside, 0.01, 0.0)))
+    assert failed(data=replace(data, etf_close=bumped)) == []
+    # ... and the third sub-period is 2016-12 with 2018-08 .. 2022-12: 1.2 points a year there fails it alone
+    bumped = data.etf_close.copy()
+    bumped["IJR"] = bumped["IJR"] * np.exp(np.cumsum(np.where(dates >= pd.Timestamp("2018-08-01"), 0.001, 0.0)))
+    gates = {g["name"]: g for g in sm.census_gates(panel, replace(data, etf_close=bumped), log)}
+    thirds = re.search(r"IJR ([-+0-9.]+) / ([-+0-9.]+) / ([-+0-9.]+)", gates["replication"]["text"]).groups()
+    assert not gates["replication"]["ok"] and abs(float(thirds[1])) < 0.2 and float(thirds[2]) < -1.0
     with pytest.raises(SystemExit) as stop:
         failed(data=replace(data, etf_close=data.etf_close.drop(columns="IJH")))
     assert "No verdict" in str(stop.value)
@@ -196,16 +222,21 @@ def keep_rows(data, rows):
                    etf_close=data.etf_close.iloc[rows], etf_adj=data.etf_adj.iloc[rows])
 
 
-def test_a_month_missing_from_the_panel_ends_the_census_without_a_verdict(tmp_path):
+@pytest.mark.parametrize("month", ["2014-06", "2016-12", "2017-07"])
+def test_a_month_missing_from_the_panel_ends_the_census_without_a_verdict(tmp_path, month):
     """IJR gives no table for one month-end: the month drops out of the panel
-    and every lagged price after it would be off by a month."""
+    and every lagged price after it would be off by a month.  Amendment 1
+    registers 2017-01 .. 2017-06 only: a missing month-end next to the gap
+    still ends the run without a verdict."""
     world = ip.SyntheticWorld(seed=9, premium=PREMIUM, **SMALL)
     served = world.document
     world.document = lambda fund, day: served(fund, "1999-01-29" if fund == "IJR" and pd.Timestamp(day).strftime(
-        "%Y-%m") == "2014-06" else day)
+        "%Y-%m") == month else day)
     with pytest.raises(SystemExit) as stop:
         census_of(world, tmp_path)
-    assert "lacks the month-ends of 2014-06" in str(stop.value) and "No verdict" in str(stop.value)
+    assert f"lacks the month-ends of {month}" in str(stop.value) and "No verdict" in str(stop.value)
+    assert "2017-01" not in str(stop.value)                   # the registered gap is not missing
+    assert not [d for d in world.requested_days() if d.strftime("%Y-%m") in ip.gap_months()]
 
 
 def test_a_hole_in_the_rows_ends_the_development_computation(planted_panel):
@@ -225,10 +256,10 @@ def test_a_panel_that_starts_later_moves_the_development_start():
     """The pre-registration: if IJH's files began later, the start moves to
     the month after the 13th common month-end, sub-periods still thirds."""
     full = pd.DatetimeIndex(ip.month_end_days(ip.PANEL_START, pc.DEV_END))
-    assert sm.dev_start(full) == sm.DEV_START and int(sm.dev_window(full).sum()) == 183
+    assert sm.dev_start(full) == sm.DEV_START and int(sm.dev_window(full).sum()) == 164
     late = full[full >= pd.Timestamp("2007-12-01")]
-    assert sm.dev_start(late) == pd.Timestamp("2009-01-01") and int(sm.dev_window(late).sum()) == 168
-    assert sm.require_calendar(late, sm.dev_start(late), pc.DEV_END) == 168
+    assert sm.dev_start(late) == pd.Timestamp("2009-01-01") and int(sm.dev_window(late).sum()) == 149   # 96 + 53
+    assert sm.require_calendar(late, sm.dev_start(late), pc.DEV_END) == 149
 
 
 def test_the_development_window_follows_a_later_panel_start(planted_panel):
@@ -236,8 +267,241 @@ def test_the_development_window_follows_a_later_panel_start(planted_panel):
     late = keep_rows(data, np.nonzero(data.dates >= pd.Timestamp("2007-12-01"))[0])
     res = sm.analyse(late, SETTINGS, full=False)
     inside = late.dates[res["window"]]
-    assert res["months"] == 168 and inside[0] == pd.Timestamp("2009-01-30") and inside[-1] == pd.Timestamp("2022-12-30")
-    assert res["rows"]["paper"]["gross"]["n"] == 168
+    assert res["months"] == 149 and inside[0] == pd.Timestamp("2009-01-30") and inside[-1] == pd.Timestamp("2022-12-30")
+    assert res["rows"]["paper"]["gross"]["n"] == 149
+
+
+# ----------------------------------------------------------------------
+# Amendment 1: the registered gap 2017-01 .. 2017-06
+# ----------------------------------------------------------------------
+
+def months_of(dates, mask=None):
+    dates = pd.DatetimeIndex(dates)
+    return list((dates if mask is None else dates[mask]).strftime("%Y-%m"))
+
+
+def span(first, last):
+    return [p.strftime("%Y-%m") for p in pd.period_range(first, last, freq="M")]
+
+
+def test_the_amendment_gives_two_segments_of_164_months_and_thirds_of_55_55_54(monkeypatch):
+    full = pd.DatetimeIndex(ip.month_end_days(ip.PANEL_START, pc.DEV_END))
+    window = sm.dev_window(full)
+    assert int(window.sum()) == sm.DEV_MONTHS == 164
+    assert sm.segments(months_of(full, window)) == [("2007-10", "2016-12", 111), ("2018-08", "2022-12", 53)]
+    assert tuple((a, b) for a, b, _ in sm.segments(months_of(full, window))) == sm.DEV_SEGMENTS
+    assert sm.return_months(sm.DEV_START, pc.DEV_END) == months_of(full, window)
+    assert sm.require_calendar(full, sm.DEV_START, pc.DEV_END) == 164
+    # the sub-periods are the thirds of those months in order, as the amendment lists them
+    subs = sm.subperiods(window)
+    assert [int(m.sum()) for m in subs] == list(sm.SUBPERIOD_MONTHS)
+    assert [sm.segments(months_of(full, m)) for m in subs] == [
+        [("2007-10", "2012-04", 55)], [("2012-05", "2016-11", 55)], [("2016-12", "2016-12", 1), ("2018-08", "2022-12", 53)]]
+    # ... fixed by calendar month: a series that lacks months keeps the boundaries
+    x = np.full(len(full), np.nan)
+    for part, value in zip(subs, (0.01, 0.02, 0.03)):
+        x[part] = value
+    x[np.nonzero(subs[0])[0][:10]] = np.nan
+    x[np.nonzero(~window)[0]] = 0.5                              # outside the window: never read
+    s = sm.summary(x, window, n_boot=50)
+    assert s["n"] == 154 and s["subs"] == pytest.approx((0.12, 0.24, 0.36))
+    # Newey-West and the bootstrap blocks run over the months joined end to end: 2016-12 next to 2018-08
+    noisy = np.where(window, np.random.default_rng(3).normal(0.01, 0.03, len(full)), 7.0)
+    joined = noisy[window]
+    s = sm.summary(noisy, window, n_boot=50)
+    assert s["t"] == pytest.approx(pc.nw_t(joined, lags=sm.NW_LAGS)) and s["n"] == 164
+    lo, hi = pc.block_bootstrap_ci(joined, sm.BOOT_BLOCK, 50)
+    assert (s["lo"], s["hi"]) == pytest.approx((12 * lo, 12 * hi))
+    # decisions: none at the last month-end before the gap, the first after it 13 months after its end
+    decide_at = sm.decision_rows(full)
+    assert [m for m, ok in zip(months_of(full), decide_at) if not ok] == span("2016-12", "2018-06")
+    # the holdout goes on from the second segment, untouched by the gap
+    later = pd.DatetimeIndex(ip.month_end_days(ip.PANEL_START, ip.HOLDOUT_END))
+    assert months_of(later, sm.holdout_window(later)) == span("2023-01", "2026-11")
+    assert sm.decision_rows(later)[months_of(later).index("2022-12")]
+    # without the registered gap the original 183 months come back (the rule, not a hard-coded list)
+    monkeypatch.setattr(ip, "REGISTERED_GAP", ())
+    assert int(sm.dev_window(full).sum()) == 183 and sm.decision_rows(full).all()
+
+
+def gap_tiny(gap_prices=True, rng_seed=0, N=8):
+    """A hand-built panel 2015-01 .. 2019-12 whose gap rows, unlike the real
+    panel's, carry prices, memberships and returns: whatever reaches across
+    the gap would find numbers there."""
+    dates = ip.month_end_days("2015-01-01", "2019-12-31")
+    T = len(dates)
+    rng = np.random.default_rng(rng_seed)
+    adj = 20.0 * np.exp(np.cumsum(rng.normal(0.01, 0.08, (T, N)), axis=0))
+    if not gap_prices:
+        adj[ip.in_gap(dates)] = np.nan
+    data = tiny(adj, dates=dates)
+    rets = data.rets["base"].copy()
+    rets[1:][np.isnan(rets[1:])] = 0.03                         # a return into and out of every gap row
+    return replace(data, rets={name: rets for name in ip.SCENARIOS},
+                   in_ijr=np.ones((T, N), dtype=bool) if gap_prices else np.isfinite(adj))
+
+
+def test_no_signal_eligibility_return_or_cost_rate_uses_a_pair_across_the_gap(monkeypatch):
+    data = gap_tiny()
+    months = months_of(data.dates)
+    row = {m: k for k, m in enumerate(months)}
+    void = {"12-1": span("2017-02", "2018-06"), "6-1": span("2017-02", "2017-12"), "12-7": span("2017-08", "2018-06")}
+    for kind, months_void in void.items():
+        sig = sm.signal(data, kind)
+        assert [m for m in months if np.isnan(sig[row[m]]).all() and m >= "2016-01"] == months_void, kind
+    assert [m for m in months if np.isnan(sm.signal(data, lag=1)[row[m]]).all() and m >= "2016-02"] == span(
+        "2017-03", "2018-07")                                    # the lagged signal also needs t-13
+    eligible = sm.eligibility(data)
+    assert [m for m in months if not eligible[row[m]].any() and m >= "2016-01"] == span("2016-12", "2018-06")
+    held = sm.select(sm.signal(data), eligible, n_top=3, n_exit=5)
+    assert not held[row["2016-12"]:row["2018-07"]].any() and held[row["2016-11"]].sum() == held[row["2018-07"]].sum() == 3
+    lagged = sm.select(sm.signal(data, lag=1), eligible, n_top=3, n_exit=5)
+    assert not lagged[row["2018-07"]].any() and lagged[row["2018-08"]].sum() == 3
+    rates = np.full(held.shape, 0.001)
+    book = sm.run_book(data, held, eligible, 1 / 3, "base", rates)
+    returns = [m for m in months if np.isfinite(book.gross[row[m]])]
+    assert "2016-12" in returns and "2018-08" in returns
+    assert not set(returns) & set(span("2017-01", "2018-07"))   # no return into, across or right after the gap
+    assert np.isnan(book.cost[row["2017-01"]])                  # no closing cost after 2016-12
+    assert book.turnover[row["2018-08"]] == pytest.approx(0.5) and book.cost[row["2018-08"]] == pytest.approx(0.001)
+    assert book.missing == 0
+    monkeypatch.setattr(sm, "IC_MIN_NAMES", 3)
+    ic = sm.rank_ic(sm.signal(data), data.rets["base"], np.ones_like(eligible), ip.step_rows(data.dates))
+    assert np.isfinite(ic[row["2016-12"]]) and np.isfinite(ic[row["2018-08"]])
+    assert np.isnan(ic[row["2017-01"]:row["2018-08"]]).all()    # a one-month step outside the gap, a valid signal
+    # a name that leaves the pool funds keeps its last cost rate, but not across the gap
+    in_ijh = np.zeros_like(data.in_ijr)
+    in_ijh[:row["2017-01"], 0] = True                           # an IJH member until 2016-12, in no fund after
+    in_ijr = data.in_ijr.copy()
+    in_ijr[:, 0] = False
+    rated = sm.cost_rates(replace(data, in_ijr=in_ijr, in_ijh=in_ijh))
+    assert rated[row["2016-12"], 0] == sm.COST_IJH and rated[row["2017-07"], 0] == sm.COST_IJR_LOWER
+    # with gap rows without data (as the real panel has them) the holdings are the same
+    np.testing.assert_array_equal(sm.select(sm.signal(gap_tiny(False)), sm.eligibility(gap_tiny(False)), 3, 5), held)
+    # control: without the registered gap the same numbers do reach across it, so the checks above can fail
+    monkeypatch.setattr(ip, "REGISTERED_GAP", ())
+    assert np.isfinite(sm.signal(data)[row["2017-09"]]).all() and sm.eligibility(data)[row["2016-12"]].any()
+    again = sm.run_book(data, sm.select(sm.signal(data), sm.eligibility(data), 3, 5), sm.eligibility(data), 1 / 3,
+                        "base", rates)
+    assert np.isfinite(again.gross[row["2017-01"]])
+
+
+def test_rows_that_skip_the_gap_are_refused(planted_panel):
+    """Rows read as consecutive months: without the gap's blank rows every
+    lag after it would be off by six months, so the run stops."""
+    data = planted_panel.data
+    assert months_of(data.dates, ip.in_gap(data.dates)) == span("2017-01", "2017-06")
+    assert not np.isfinite(data.raw[ip.in_gap(data.dates)]).any()
+    skipped = keep_rows(data, np.nonzero(~ip.in_gap(data.dates))[0])
+    with pytest.raises(SystemExit) as stop:
+        sm.analyse(skipped, SETTINGS, full=False)
+    assert "lacks the month-ends of 2017-01, 2017-02, 2017-03, 2017-04, 2017-05, 2017-06" in str(stop.value)
+
+
+def test_nothing_is_carried_across_the_gap(planted, planted_panel):
+    """Scrambling every number up to the gap leaves the second segment's
+    holdings, returns, costs and IC as they were."""
+    data, res = planted_panel.data, planted.res
+    months = months_of(data.dates)
+    cut, reopen = months.index("2017-01"), months.index("2018-07")
+    rng = np.random.default_rng(2)
+    noise = lambda a: a * rng.uniform(0.5, 2.0, a.shape)       # noqa: E731
+    adj, raw, rets = data.adj.copy(), data.raw.copy(), {k: v.copy() for k, v in data.rets.items()}
+    adj[:cut], raw[:cut] = noise(adj[:cut]), noise(raw[:cut])
+    for value in rets.values():
+        value[:cut] = noise(value[:cut])
+    in_ijr, in_ijh = data.in_ijr.copy(), data.in_ijh.copy()
+    in_ijr[:cut] = rng.random(in_ijr[:cut].shape) < 0.5
+    w_ijr = data.w_ijr.copy()
+    w_ijr[:cut] = noise(w_ijr[:cut])
+    other = replace(data, adj=adj, raw=raw, rets=rets, in_ijr=in_ijr, in_ijh=in_ijh, w_ijr=w_ijr)
+    for spec in (sm.CELLS[0], sm.LAGGED, sm.CELLS[4]):
+        a = sm.build_cell(data, spec, SETTINGS, sm.cost_rates(data))
+        b = sm.build_cell(other, spec, SETTINGS, sm.cost_rates(other))
+        assert not np.array_equal(a.held[:cut], b.held[:cut]), spec.name
+        np.testing.assert_array_equal(a.held[reopen:], b.held[reopen:])
+        for name in ("base", "adverse"):
+            for field in ("gross", "pool", "cost", "turnover", "dy_book"):
+                np.testing.assert_array_equal(getattr(a.books[name], field)[reopen:], getattr(b.books[name], field)[reopen:])
+    steps = ip.step_rows(data.dates)
+    main = res["main"]
+    np.testing.assert_array_equal(sm.rank_ic(main.sig, data.rets["base"], main.eligible, steps)[reopen:],
+                                  sm.rank_ic(sm.signal(other), other.rets["base"], sm.eligibility(other), steps)[reopen:])
+
+
+def hand_book(T, live, spread, build_cost, cost, build_turn, turn):
+    """A Book with a return in the rows ``live``: gross minus pool is
+    ``spread``; the first row of each run (bought from cash) costs
+    ``build_cost`` and turns ``build_turn``, the other rows ``cost`` and
+    ``turn``."""
+    on = np.zeros(T, dtype=bool)
+    on[list(live)] = True
+    opening = on & ~np.r_[False, on[:-1]]
+    return sm.Book(gross=np.where(on, 0.02 + spread, np.nan), pool=np.where(on, 0.02, np.nan),
+                   cost=np.where(on, np.where(opening, build_cost, cost), np.nan),
+                   turnover=np.where(on, np.where(opening, build_turn, turn), np.nan),
+                   dy_book=np.where(on, 0.0, np.nan), dy_pool=np.where(on, 0.0, np.nan), n_held=on.astype(float),
+                   dy_known=np.where(on, 1.0, np.nan), missing=0)
+
+
+def hand_cell(spec, book):
+    shape = (len(book.gross), 1)
+    return sm.Cell(spec, np.zeros(shape), np.ones(shape, dtype=bool), np.ones(shape, dtype=bool),
+                   {name: book for name in ("base", "optimistic", "adverse")})
+
+
+def test_purchases_from_cash_stay_out_of_the_lag_check_and_the_turnover():
+    """Amendment 1 opens the book twice, and the lagged book opens a month
+    after the main one each time.  Over the common months alone the lagged
+    book would pay for both of its purchases from cash and the main book for
+    neither; the turnover average would count the second purchase as a
+    rebalance."""
+    T = 40
+    main = hand_cell(sm.CELLS[0], hand_book(T, [*range(2, 15), *range(22, 38)], 0.01, 0.004, 0.0005, 0.5, 0.1))
+    lagged = hand_cell(sm.LAGGED, hand_book(T, [*range(3, 15), *range(23, 38)], 0.01, 0.004, 0.0005, 0.5, 0.1))
+    window = np.zeros(T, dtype=bool)
+    window[2:38] = True
+    assert np.nonzero(sm.opening_rows(main.books["base"]))[0].tolist() == [2, 22]
+    assert np.nonzero(sm.opening_rows(lagged.books["base"]))[0].tolist() == [3, 23]
+    lag = sm.lag_check(main, lagged, window)
+    for basis in sm.BASES:                                       # the same signal, a month later: all of it kept
+        assert lag[basis]["months"] == 11 + 14                   # 3 .. 14 and 23 .. 37, less 3 and 23
+        assert lag[basis]["kept"] == pytest.approx(1.0) and lag[basis]["main"] == pytest.approx(12 * 0.0095)
+    # control: over the common months alone it would seem to keep less
+    a, b = main.excess("paper"), lagged.excess("paper")
+    both = window & np.isfinite(a) & np.isfinite(b)
+    assert int(both.sum()) == 27 and sm.annual(b[both]) / sm.annual(a[both]) < 0.98
+    # the turnover average leaves out both purchases from cash, not just the window's first month
+    assert sm.mean_turnover(main.books["base"], window) == pytest.approx(0.1)
+    assert float(np.nanmean(main.books["base"].turnover[window][1:])) > 0.11
+    assert np.isnan(sm.mean_turnover(main.books["base"], np.zeros(T, dtype=bool)))
+
+
+def test_the_census_shows_the_exits_whose_fall_the_gap_hides(planted_panel, planted_census):
+    """An exit within 12 months after the gap has no 12-month fall
+    (``ip.classify_exits``), so it cannot be a failure by that test.  The
+    unknown-exit gate still counts it (amendment 1 leaves the gate as it
+    was); the census prints how many there are and the share without them."""
+    panel, data, log = planted_panel.panel, planted_panel.data, planted_panel.bundle.log
+    rows = [("2015-03-31", "class", "merger"), ("2017-07-31", "class", "unknown"), ("2018-06-29", "class", "unknown"),
+            ("2018-07-31", "class", "unknown"), ("2019-01-31", "class", "failure"), ("2017-09-29", "yahoo", "measured")]
+    exits = pd.DataFrame([{"date": pd.Timestamp(d), "next_date": pd.Timestamp(d) + pd.offsets.BMonthEnd(1), "sid": n,
+                           "source": source, "cls": cls} for n, (d, source, cls) in enumerate(rows)]
+                         ).reindex(columns=panel.exits.columns)
+    unpriced = exits[exits["source"] == "class"]
+    assert sm.gap_shadowed_exits(unpriced) == (2, 2, pytest.approx(1 / 3))   # 2018-07 has its twelve months
+    gates ={g["name"]: g for g in sm.census_gates(replace(panel, exits=exits), data, log)}
+    unknown = gates["unknown exits"]
+    assert unknown["value"] == pytest.approx(0.6) and not unknown["ok"]       # the gate counts them
+    assert "3/5 exits without a price have no known cause = 60.00%" in unknown["text"]
+    assert ("2 of them (2 unknown) within 12 months after the registered gap, with no 12-month fall to read: "
+            "without them 33.33% (reported, the gate counts them)") in unknown["text"]
+    assert ip.FALL_MONTHS == 12
+    # the real census prints the line, with the counts of its own exits
+    found = panel.exits[panel.exits["source"] == "class"]
+    near, near_unknown, rest = sm.gap_shadowed_exits(found)
+    assert (f"{near} of them ({near_unknown} unknown) within 12 months after the registered gap"
+            in planted_census.text) and f"without them {rest:.2%}" in planted_census.text
 
 
 # ----------------------------------------------------------------------
@@ -384,7 +648,7 @@ def test_statistics_helpers():
     assert sm.annual([0.01, np.nan, 0.03]) == pytest.approx(0.24)
     assert sm.p_value(1.96) == pytest.approx(0.05, abs=1e-3) and sm.p_value(1.96, 5) == pytest.approx(0.25, abs=5e-3)
     assert sm.p_value(0.1, 5) == 1.0 and np.isnan(sm.p_value(float("nan")))
-    assert sm.dev_window(pd.DatetimeIndex(ip.month_end_days(ip.PANEL_START, pc.DEV_END))).sum() == 183
+    assert sm.dev_window(pd.DatetimeIndex(ip.month_end_days(ip.PANEL_START, pc.DEV_END))).sum() == 164
 
 
 # ----------------------------------------------------------------------
@@ -394,7 +658,7 @@ def test_statistics_helpers():
 def test_a_planted_momentum_effect_is_recovered(planted, planted_census):
     res = planted.res
     assert planted.outcome.verdict == sm.PASS and planted.outcome.fingerprint == planted_census.fingerprint
-    assert res["months"] == 183
+    assert res["months"] == 164
     for basis in sm.BASES:
         rows = res["rows"][basis]
         assert 0.06 < rows["gross"]["ann"] < 0.18            # planted: about 11 points a year for this book
@@ -402,26 +666,37 @@ def test_a_planted_momentum_effect_is_recovered(planted, planted_census):
         assert rows["net"]["t"] > pc.T_MIN and all(s > 0 for s in rows["net"]["subs"])
         assert rows["adverse"]["ann"] <= rows["net"]["ann"] <= rows["gross"]["ann"]
         assert rows["net"]["lo"] < rows["net"]["ann"] < rows["net"]["hi"]
-    assert res["ic"]["t"] > sm.PASS_IC_T and res["ic"]["mean"] > 0.03 and res["ic"]["months"] == 183
+    assert res["ic"]["t"] > sm.PASS_IC_T and res["ic"]["mean"] > 0.03 and res["ic"]["months"] == 164
     table = {(row["cell"], row["basis"]): row for row in res["table"]}
     assert set(table) == {(spec.name, basis) for spec in sm.CELLS for basis in sm.BASES} and len(sm.CELLS) == 5
     assert table[("bottom", "paper")]["gross"] > 0.05        # the losers lose: pool minus them is positive
     assert table[("sp600", "paper")]["gross"] > 0.05 and table[("mom_6_1", "paper")]["gross"] > 0.03
     assert 0.02 < table[("main", "paper")]["turnover"] < 0.6 and 0.9 < table[("main", "paper")]["beta"] < 1.1
+    book = res["main"].books["base"]                          # the two purchases from cash are not rebalances
+    steady = res["window"] & ~sm.opening_rows(book)
+    assert int(steady.sum()) == 162 and table[("main", "paper")]["turnover"] == pytest.approx(book.turnover[steady].mean())
+    assert sm.gap_audit(planted_census.world, res) == {
+        "asked": 0, "months": 164, "segments": "2007-10 .. 2016-12 + 2018-08 .. 2022-12", "held_before": 0,
+        "opened": "2018-07", "full_cost": True}
+    assert {row["months"] for row in res["listing"] if "SPMO" not in row["series"]} == {164}   # B1, B2, SPY, book
+    assert max(row["months"] for row in res["listing"] if "SPMO" in row["series"]) <= 164
     buckets = res["buckets"]
     assert list(buckets) == ["IJH", "IJR upper half", "IJR lower half"] and sum(buckets.values()) == pytest.approx(1.0)
     assert all(0.1 < share < 0.6 for share in buckets.values())
     text = body(planted.text)
-    assert "(matches the census record)" in text and "== Main cell against B1, 183 months 2007-10 .. 2022-12" in text
+    assert "(matches the census record)" in text
+    assert "== Main cell against B1, 164 months 2007-10 .. 2016-12 (111) + 2018-08 .. 2022-12 (53) joined end to end" in text
     assert all(f"  [x] {label}" in text for label in ("net excess over B1", "monthly rank IC", "lagged signal keeps"))
     assert "Yahoo-only view" in text and "placebo, 60 shuffles" in text and "SPMO x1.3" in text
     assert "B3" not in text and "XSMO" not in text           # B3 only after a holdout confirmation
     assert planted.used < pc.BODY_LIMIT and "output budget reached" not in planted.text
     assert planted.guard.locked
     assert "as dev_pass_run in research/prereg_1208_state.json" in planted.outcome.payload["note"]
-    assert "development window 2007-10 .. 2022-12: 183 months" in text
+    assert ("development return months 164: 2007-10 .. 2016-12 (111) + 2018-08 .. 2022-12 (53); sub-periods "
+            "2007-10 .. 2012-04 (55) | 2012-05 .. 2016-11 (55) | 2016-12 (1) + 2018-08 .. 2022-12 (53)") in text
     monthly = pd.read_csv(planted_census.root / "detail" / "smallcap_dev_monthly.csv")
-    assert len(monthly) == 183 and monthly["date"].max() <= "2022-12-31"
+    assert len(monthly) == 164 and monthly["date"].max() <= "2022-12-31"
+    assert not monthly["date"].between("2017-01-01", "2018-07-31").any()
 
 
 def test_a_panel_without_the_effect_does_not_pass(null):
@@ -435,15 +710,20 @@ def test_a_panel_without_the_effect_does_not_pass(null):
 def test_lagging_the_signal_keeps_most_of_a_persistent_effect(planted, null, planted_panel):
     for basis in sm.BASES:
         lag = planted.res["lag"][basis]
-        assert lag["months"] == 182                          # the lagged book starts one month later
+        # the lagged book starts a month later in each segment (162 common months), and neither book's purchase
+        # from cash is compared: 2007-11 and 2018-09 are left out as well
+        assert lag["months"] == 160
         assert 0.5 < lag["kept"] < 1.1 and lag["lagged"] == pytest.approx(lag["kept"] * lag["main"])
-    assert "signal lagged one more month" in planted.text
+    assert "signal lagged one more month, net excess over the 160 common months" in planted.text
     # the lagged cell holds what last month's signal ranks
     data = planted_panel.data
     lagged = sm.build_cell(data, sm.LAGGED, SETTINGS, sm.cost_rates(data))
     main = planted.res["main"]
     np.testing.assert_array_equal(lagged.sig[1:], main.sig[:-1])
     assert not np.array_equal(lagged.held, main.held)
+    opened = lambda cell: months_of(data.dates, sm.opening_rows(cell.books["base"]))     # noqa: E731
+    assert opened(main) == ["2007-10", "2018-08"] and opened(lagged) == ["2007-11", "2018-09"]
+    assert planted.res["lag"] == sm.lag_check(main, lagged, planted.res["window"])
     # with no effect there is nothing to keep, and a non-positive main excess never counts as kept
     kept = null.res["lag"]["paper"]
     assert kept["main"] > 0 or np.isnan(kept["kept"])
@@ -532,11 +812,11 @@ def test_the_economic_basis_adds_the_dividend_yield_difference(planted):
 def fake_res(net=0.05, gross=0.06, t=3.0, ic_t=3.0, subs=(0.04, 0.05, 0.06), adverse=0.04, doubled=0.04, vs_b2=0.03,
              kept=0.8, actual=0.06, pct=0.02, mean=0.0):
     def row(ann):
-        return {"ann": ann, "t": t, "lo": 0.0, "hi": 0.0, "subs": subs, "n": 183}
+        return {"ann": ann, "t": t, "lo": 0.0, "hi": 0.0, "subs": subs, "n": 164}
     rows = {basis: {"gross": row(gross), "net": row(net), "net_2x": row(doubled), "optimistic": row(net),
                     "adverse": row(adverse), "vs_b2": row(vs_b2)} for basis in sm.BASES}
-    return {"rows": rows, "ic": {"t": ic_t, "mean": 0.03, "months": 183},
-            "lag": {basis: {"kept": kept, "main": net, "lagged": net * kept, "months": 182} for basis in sm.BASES},
+    return {"rows": rows, "ic": {"t": ic_t, "mean": 0.03, "months": 164},
+            "lag": {basis: {"kept": kept, "main": net, "lagged": net * kept, "months": 160} for basis in sm.BASES},
             "placebo": {"mean": mean, "pct": pct, "max": pct, "actual": actual, "n": 500, "above": 1.0}}
 
 
@@ -703,7 +983,8 @@ def test_the_holdout_opens_once_after_a_recomputed_pass(tmp_path, monkeypatch, c
     after = world.requests[opened["requests"]:]
     days = [pd.Timestamp(m.group(1)) for m in (re.search(r"asOfDate=(\d{8})", url) for url in after) if m]
     assert len(days) == 47 * 3 and min(days) > pc.DEV_END and max(days) == pd.Timestamp("2026-11-30")
-    assert len(world.requested_days()) == 243 * 3 + 1            # 729 snapshots and one closed month-end
+    assert len(world.requested_days()) == (243 - 6) * 3 + 1      # 711 snapshots (not the gap's 18), one closed day
+    assert not [d for d in world.requested_days() if d.strftime("%Y-%m") in ip.gap_months()]
     lines = capsys.readouterr().out.strip().splitlines()
     text = "\n".join(lines)
     assert lines[0].startswith("== Pre-registered protocol") and lines[0].endswith("stage dev --holdout")
@@ -833,7 +1114,11 @@ def test_protocol_header_names_the_registered_values():
                        state=pc.initial_state())
     text = out.stream.getvalue()
     for piece in ("P[t-1]/P[t-12] - 1", "top 100 at 1% each", "beyond rank 200", "IJH member 10 bp", "20 bp", "35 bp",
-                  "doubled before 2010", "60% IJR + 40% IJH", "60% XSMO + 40% XMMO", "2007-10 .. 2022-12 (183 months)",
+                  "doubled before 2010", "60% IJR + 40% IJH", "60% XSMO + 40% XMMO",
+                  "no file for 2017-01 .. 2017-06): 2007-10 .. 2016-12 and 2018-08 .. 2022-12, 164 joined end to end",
+                  "the thirds 55 / 55 / 54 in order", "no rebalance after 2016-12, no closing cost",
+                  "opens at 2018-07 at full cost", "REGISTERED_GAP = 2017-01 .. 2017-06", "GAP_RULE = ", "SUBPERIODS = ",
+                  "linkage over truly adjacent month-ends", "on the development return months only",
                   ">= 98%", ">= 97%", "0.75 points", "<= 25%", "merger 0% / +5% / -5%", "failure -30% / 0% / -100%",
                   "unknown -10% / +5% / -100%", "below 3.0 points", ">= 3.0 points with Newey-West t >= 2.4",
                   "rank IC t >= 2.0", "each >= 1.5 points", "keeps >= 50%", "99th percentile of 500 shuffles",
@@ -842,6 +1127,8 @@ def test_protocol_header_names_the_registered_values():
         assert piece in text, piece
     assert len(text.encode("utf-8")) < 12_000                    # leaves room for the report
     assert sm.DEV_START == pd.Timestamp("2007-10-01") and sm.GATE_REPLICATION == 0.0075
+    assert ip.REGISTERED_GAP == ("2017-01", "2017-06") and sm.DEV_MONTHS == 164
+    assert sm.DEV_SEGMENTS == (("2007-10", "2016-12"), ("2018-08", "2022-12")) and sm.SUBPERIOD_MONTHS == (55, 55, 54)
     assert (sm.GATE_SNAPSHOTS, sm.GATE_LINK, sm.GATE_YAHOO, sm.GATE_UNKNOWN) == (0.98, 0.97, 0.97, 0.25)
     assert (sm.FAIL_FAST_GROSS, sm.PASS_NET, sm.PASS_IC_T, sm.PASS_ROBUST, sm.PASS_LAG_KEEP) == (
         0.03, 0.03, 2.0, 0.015, 0.5)
