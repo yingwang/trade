@@ -6,6 +6,7 @@ real security and nothing is downloaded.
 """
 import gzip
 import json
+import logging
 from types import SimpleNamespace
 
 import numpy as np
@@ -841,44 +842,324 @@ def test_a_verified_yahoo_series_settles_the_split_factors(world, bundle, panel)
     assert list(removed["reason"]) == ["factor 1.5 replaced by 1 from Yahoo"]
 
 
-def fake_yahoo(share_by_batch, chunk):
-    """A stand-in for yfinance.download that has bars for the first share of
-    each batch of ``chunk`` symbols."""
-    symbols = [f"S{n:03d}" for n in range(chunk * len(share_by_batch))]
-    have = {sym for b, share in enumerate(share_by_batch) for sym in symbols[b * chunk:b * chunk + int(share * chunk)]}
-    index = pd.DatetimeIndex(ip.month_end_days("2010-01-01", "2010-12-31"))
+NO_DATA = ' (1d 2009-12-25 -> 2011-01-01) (Yahoo error = "No data found, symbol may be delisted")'
+RATE_LIMIT = "YFRateLimitError('Too Many Requests. Rate limited. Try after a while.')"
 
-    def download(tickers, start=None, end=None, **_ignored):
-        got = [t for t in ([tickers] if isinstance(tickers, str) else tickers) if t in have]
+
+class FakeYahoo:
+    """A stand-in for yfinance.download over batches of ``chunk`` symbols
+    S0000, S0001, ...: symbol k of batch b has bars when k < shares[b] x
+    chunk; the others are absent, and the fake logs Yahoo's "no data" for
+    them as yfinance does.  ``plan`` gives a batch other answers for its
+    first asks (an ask is one call, with the whole batch or the part of it
+    still without bars).  An answer is the share x of the batch that gets
+    bars (the other listed symbols are refused with a rate limit), or a set
+    of the indices that get bars, or ("silent", x): refused like x but
+    logged as absent (throttling yfinance does not state, which only the
+    comparison between batches can catch), or ("unclear", x): refused
+    without any reason logged.  Each call moves ``clock`` by ``cost``
+    seconds."""
+
+    def __init__(self, shares, chunk=100, plan=None, clock=None, cost=0.0):
+        self.chunk, self.shares, self.plan = chunk, tuple(shares), dict(plan or {})
+        self.symbols = [f"S{n:04d}" for n in range(chunk * len(shares))]
+        self.index = pd.DatetimeIndex(ip.month_end_days("2010-01-01", "2010-12-31"))
+        self.clock, self.cost = clock, cost
+        self.asks: dict[int, int] = {}
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self, tickers, start=None, end=None, **_ignored):
+        tickers = [tickers] if isinstance(tickers, str) else list(tickers)
+        self.calls.append(tuple(tickers))
+        if self.clock is not None:
+            self.clock.now += self.cost
+        b = int(tickers[0][1:]) // self.chunk
+        self.asks[b] = self.asks.get(b, 0) + 1
+        k = self.asks[b] - 1
+        plan = self.plan.get(b, ())
+        answer = plan[k] if k < len(plan) else self.shares[b]
+        style = "limited"
+        if isinstance(answer, tuple):
+            style, answer = answer
+        listed = round(self.shares[b] * self.chunk)
+        if isinstance(answer, (set, frozenset)):
+            served = set(answer)
+        else:
+            served = set(range(round(answer * self.chunk)))
+        got, refused, absent = [], [], []
+        for t in tickers:
+            i = int(t[1:]) - b * self.chunk
+            (got if i < listed and i in served else refused if i < listed else absent).append(t)
+        log = logging.getLogger("yfinance")
+        if refused and style == "silent":
+            absent, refused = absent + refused, []
+        if refused or absent:
+            log.error("\n%.f Failed download%s:", len(refused) + len(absent), "s")
+        if absent:
+            log.error(f"{absent}: possibly delisted; no price data found{NO_DATA}")
+        if refused and style == "limited":
+            log.error(f"{refused}: {RATE_LIMIT}")
         if not got:
             return pd.DataFrame()
-        close = pd.DataFrame({t: np.linspace(10.0, 20.0, len(index)) for t in got}, index=index)
+        close = pd.DataFrame({t: np.linspace(10.0, 20.0, len(self.index)) for t in got}, index=self.index)
         return pd.concat({"Close": close, "Adj Close": close}, axis=1)
 
-    return symbols, download, index
+    def batch_calls(self, b):
+        return [call for call in self.calls if int(call[0][1:]) // self.chunk == b]
+
+    def run(self, monkeypatch, pause=ip.YAHOO_PAUSE, clock=None, said=None, retried=None, **kwargs):
+        monkeypatch.setattr(ip, "YAHOO_CHUNK", self.chunk)
+        clock = clock or self.clock or ip._FakeClock()
+        return ip.load_yahoo(pc.HoldoutGuard(), self.symbols, self.index, "2010-12-31", download=self,
+                             pause=pause, say=(said if said is not None else []).append, sleep=clock.sleep,
+                             clock=clock, retried=retried, **kwargs)
+
+
+def waits(clock, pause=ip.YAHOO_PAUSE):
+    """The waits that were not the ordinary pause."""
+    return [w for w in clock.slept if w != pause]
+
+
+def test_yfinance_reasons_are_read_from_its_log():
+    messages = ["\n7 Failed downloads:",
+                f"['AAA', 'BBB']: {RATE_LIMIT}",
+                "['CCC', 'DDD']: possibly delisted; no timezone found",
+                f"['EEE']: possibly delisted; no price data found{NO_DATA}",
+                "['FFF']: possibly delisted; no price data found  (1d 2009-12-25 -> 2011-01-01)",   # no Yahoo error
+                "['GGG']: YFDataException('*** YAHOO! FINANCE IS CURRENTLY DOWN! ***')",
+                "Failed to get ticker 'CCC' reason: Operation timed out after 10001 milliseconds",
+                "Could not get exchangeTimezoneName for ticker 'HHH' reason: 'chart'",
+                "['HHH']: possibly delisted; no timezone found",
+                "$III: possibly delisted; no timezone found"]                   # history's own line: not a summary
+    assert ip.yahoo_failures(messages) == {"AAA": "limited", "BBB": "limited", "CCC": "unclear", "DDD": "absent",
+                                           "EEE": "absent", "FFF": "unclear", "GGG": "unclear", "HHH": "unclear"}
+
+
+def test_the_download_wrapper_reads_the_log_without_printing_it(capsys):
+    logger = logging.getLogger("yfinance")
+    before = (logger.level, logger.propagate, list(logger.handlers))
+
+    def download(tickers, **_ignored):
+        logger.error("\n2 Failed downloads:")
+        logger.error(f"['B']: {RATE_LIMIT}")
+        logger.error(f"['C']: possibly delisted; no price data found{NO_DATA}")
+        return "answer"
+
+    fetch = ip.YahooDownload(download)
+    assert fetch(["A", "B", "C"], start="2010-01-01") == "answer"
+    assert fetch.reasons == {"B": "limited", "C": "absent"}
+    assert (logger.level, logger.propagate, list(logger.handlers)) == before
+    assert capsys.readouterr().err == ""
+
+    def broken(tickers, **_ignored):
+        logger.error(f"['A']: {RATE_LIMIT}")
+        raise ConnectionError("dropped")
+
+    fetch = ip.YahooDownload(broken)
+    with pytest.raises(ConnectionError):
+        fetch(["A"])
+    assert fetch.reasons == {"A": "limited"} and (logger.level, logger.propagate, list(logger.handlers)) == before
+
+
+def test_yfinance_is_given_the_timezone_instead_of_asking_for_the_latest_bar(monkeypatch):
+    from yfinance import cache as yf_cache
+
+    class Store:
+        def __init__(self):
+            self.kept = {"OLD": "America/Chicago"}
+
+        def lookup(self, key):
+            return self.kept.get(key)
+
+        def store(self, key, value):
+            self.kept[key] = value
+
+    store = Store()
+    monkeypatch.setattr(yf_cache, "get_tz_cache", lambda: store)
+    assert ip.seed_yahoo_timezones(["IJR", "BRK-B", "OLD"]) == 2
+    assert store.kept == {"OLD": "America/Chicago", "IJR": ip.YAHOO_TZ, "BRK-B": ip.YAHOO_TZ}   # nothing replaced
+
+    def unusable():
+        raise OSError("read-only cache folder")
+
+    monkeypatch.setattr(yf_cache, "get_tz_cache", unusable)
+    assert ip.seed_yahoo_timezones(["IJR"]) == 0
+
+
+def test_batches_are_of_equal_size_and_the_etfs_come_first():
+    sizes = [len(b) for b in ip.yahoo_batches([f"S{n:04d}" for n in range(2798)])]
+    assert len(sizes) == 14 and max(sizes) == ip.YAHOO_CHUNK and min(sizes) == ip.YAHOO_CHUNK - 1
+    assert [len(b) for b in ip.yahoo_batches(list("x" * 205))] == [103, 102]    # no batch of 5 escapes the floor
+    assert ip.yahoo_batches([]) == []
+    index = pd.DatetimeIndex(ip.month_end_days("2010-01-01", "2010-12-31"))
+    calls = []
+
+    def download(tickers, **_ignored):
+        calls.append(list(tickers))
+        close = pd.DataFrame({t: np.linspace(10.0, 20.0, len(index)) for t in tickers}, index=index)
+        return pd.concat({"Close": close, "Adj Close": close}, axis=1)
+
+    clock = ip._FakeClock()
+    symbols = [f"S{n:04d}" for n in range(300)] + ["IJR", "SPY"]
+    table, absent, batches = ip.load_yahoo(pc.HoldoutGuard(), symbols, index, "2010-12-31", download=download,
+                                           pause=0.0, sleep=clock.sleep, clock=clock, first=("SPY", "IJR"))
+    assert calls[0][:3] == ["SPY", "IJR", "S0000"] and batches == [(151, 151), (151, 151)] and absent == 0
+    assert sorted(set(table["symbol"])) == sorted(symbols)
 
 
 @pytest.mark.parametrize("shares, stop", [
     ((0.6, 0.55, 0.5), None),
-    ((0.6, 0.55, 0.1), "probably throttled"),
+    ((0.6, 0.55, 0.1), "against 60% in the best batch"),
     ((0.6, 0.0, 0.6), "no bar for any"),
     ((0.6, 0.55, 0.0), "no bar for any"),
 ])
-def test_a_throttled_yahoo_batch_ends_the_run(monkeypatch, shares, stop):
-    monkeypatch.setattr(ip, "YAHOO_CHUNK", 100)
-    symbols, download, index = fake_yahoo(shares, 100)
-    slept = []
-    run = lambda: ip.load_yahoo(pc.HoldoutGuard(), symbols, index, "2010-12-31", download=download, pause=0.001,  # noqa: E731
-                                sleep=slept.append)
+def test_a_batch_that_stays_throttled_ends_the_run(monkeypatch, shares, stop):
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo(shares, clock=clock)
     if stop is None:
-        table, absent, batches = run()
+        table, absent, batches = yahoo.run(monkeypatch)
         assert batches == [(100, 60), (100, 55), (100, 50)] and absent == 135
-        assert slept == [0.001, 0.001]                          # a pause between batches
+        # one ask per batch: the names Yahoo says it has no data for are not asked again
+        assert len(yahoo.calls) == 3 and clock.slept == [ip.YAHOO_PAUSE] * 2
         assert table["symbol"].nunique() == 165
     else:
         with pytest.raises(SystemExit) as halt:
-            run()
-        assert stop in str(halt.value) and "No verdict" in str(halt.value)
+            yahoo.run(monkeypatch)
+        assert stop in str(halt.value) and "probably throttled. No verdict" in str(halt.value)
+        assert waits(clock) == list(ip.YAHOO_BACKOFF)             # asked again after each wait, then given up
+        number = next(b for b, share in enumerate(shares) if share < 0.3)
+        # each retry asked only the symbols still without bars
+        assert all(len(call) == round(100 * (1 - shares[number])) for call in yahoo.batch_calls(number)[1:])
+
+
+def test_a_rate_limit_marks_a_batch_throttled_even_above_the_floor(monkeypatch):
+    # batch 2 answers 31% against 58% (above the floor of 29%), the other 27 listed names refused with a rate
+    # limit: under the comparison alone they would be read as dead names without a word
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.58,) * 4, plan={1: (0.31,)}, clock=clock)
+    said, retried, stats = [], [], {}
+    table, absent, batches = yahoo.run(monkeypatch, said=said, retried=retried, stats=stats)
+    assert batches == [(100, 58)] * 4 and absent == 168 and table["symbol"].nunique() == 232
+    assert waits(clock) == [ip.YAHOO_BACKOFF[0]] and len(retried) == 1
+    assert "27 symbols refused with a rate limit" in retried[0] and "retry 1 of 3" in retried[0]
+    assert [len(call) for call in yahoo.batch_calls(1)] == [100, 69]       # the retry: the 69 without bars only
+    assert any("27 refused with a rate limit" in line for line in said) and stats["unclear"] == 0
+    # nothing was asked of the next batch before the throttled one was answered
+    assert yahoo.calls.index(yahoo.batch_calls(1)[-1]) < yahoo.calls.index(yahoo.batch_calls(2)[0])
+
+
+def test_answers_are_merged_symbol_by_symbol(monkeypatch):
+    # two partial answers that overlap in nothing: the union is kept, not the larger of the two
+    even, odd = set(range(0, 60, 2)), set(range(1, 60, 2))
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.6, 0.6, 0.6), plan={1: (even, odd)}, clock=clock)
+    table, absent, batches = yahoo.run(monkeypatch)
+    assert batches == [(100, 60)] * 3 and table["symbol"].nunique() == 180
+    assert not table.duplicated(["symbol", "date"]).any()
+    assert [len(call) for call in yahoo.batch_calls(1)] == [100, 70] and waits(clock) == [ip.YAHOO_BACKOFF[0]]
+
+
+@pytest.mark.parametrize("plan, backoff", [
+    ({1: (0.0,)}, [120.0]),                                      # throttled once, then answered
+    ({2: (0.2, 0.1)}, [120.0, 300.0]),                           # a worse second answer loses nothing
+])
+def test_a_throttled_batch_is_asked_again_after_a_growing_wait(monkeypatch, plan, backoff):
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.6, 0.55, 0.5), plan=plan, clock=clock)
+    said, retried = [], []
+    table, absent, batches = yahoo.run(monkeypatch, said=said, retried=retried)
+    number = next(iter(plan))
+    assert batches == [(100, 60), (100, 55), (100, 50)]
+    assert table["symbol"].nunique() == 165 and absent == 135
+    assert waits(clock) == backoff == list(ip.YAHOO_BACKOFF[:len(backoff)])
+    assert yahoo.asks[number] == len(backoff) + 1
+    assert len(retried) == len(backoff) and all(f"batch {number + 1} looks throttled" in r for r in retried)
+    assert any(f"retry {len(backoff)} of {len(ip.YAHOO_BACKOFF)}" in line for line in said)
+
+
+def test_symbols_without_a_stated_reason_are_asked_once_more(monkeypatch):
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.6, 0.6, 0.6), plan={0: (("unclear", 0.5),)}, clock=clock)
+    said, retried, stats = [], [], {}
+    table, absent, batches = yahoo.run(monkeypatch, said=said, retried=retried, stats=stats)
+    assert batches == [(100, 60)] * 3 and stats["unclear"] == 0
+    assert yahoo.batch_calls(0)[1] == tuple(f"S{n:04d}" for n in range(50, 60))   # the 10 only, not the 40 absent
+    assert clock.slept == [ip.YAHOO_PAUSE] * 3 and len(retried) == 1 and "without a stated reason" in retried[0]
+    # still without a reason after that: counted, not asked a third time
+    yahoo = FakeYahoo((0.6, 0.6, 0.6), plan={0: (("unclear", 0.5), ("unclear", 0.5))})
+    stats = {}
+    table, absent, batches = yahoo.run(monkeypatch, stats=stats)
+    assert batches[0] == (100, 50) and stats["unclear"] == 10 and yahoo.asks[0] == 2
+
+
+def test_a_narrowly_passing_batch_is_asked_once_more_at_the_end(monkeypatch):
+    # batch 2 answers 35% against 60% and yfinance states no rate limit: above the floor (30%), below the
+    # recheck line (48%); its symbols without bars are asked once more after the first backoff wait
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.6, 0.6, 0.6, 0.6), plan={1: (("silent", 0.35),)}, clock=clock)
+    said, retried = [], []
+    table, absent, batches = yahoo.run(monkeypatch, said=said, retried=retried)
+    assert batches == [(100, 60)] * 4 and yahoo.asks == {0: 1, 1: 2, 2: 1, 3: 1}
+    assert yahoo.calls[-1] == tuple(f"S{n:04d}" for n in range(135, 200))     # after the last batch, the 65 only
+    assert waits(clock) == [ip.YAHOO_BACKOFF[0]] and len(retried) == 1 and "asked once more after 120s" in retried[0]
+    # an answer that stays low but above the floor is Yahoo's: kept
+    yahoo = FakeYahoo((0.6, 0.6, 0.6, 0.6), plan={1: (("silent", 0.35), ("silent", 0.35))})
+    table, absent, batches = yahoo.run(monkeypatch)
+    assert batches[1] == (100, 35) and yahoo.asks[1] == 2
+    # the usual spread between batches is not rechecked
+    yahoo = FakeYahoo((0.6, 0.5, 0.55))
+    yahoo.run(monkeypatch)
+    assert yahoo.asks == {0: 1, 1: 1, 2: 1}
+
+
+def test_a_recheck_that_finds_the_batch_throttled_backs_off_and_ends_the_run(monkeypatch):
+    # the first batch cannot be compared when it arrives; at the end it is below the floor of the best
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.6, 0.6, 0.6), plan={0: (("silent", 0.1),) * 5}, clock=clock)
+    with pytest.raises(SystemExit) as halt:
+        yahoo.run(monkeypatch)
+    assert "bars for 10/100 symbols against 60%" in str(halt.value) and "No verdict" in str(halt.value)
+    assert waits(clock) == [ip.YAHOO_BACKOFF[0]] + list(ip.YAHOO_BACKOFF) and yahoo.asks[0] == 2 + len(ip.YAHOO_BACKOFF)
+
+
+def test_the_time_spent_on_yahoo_is_bounded(monkeypatch):
+    # a census of about 2,800 symbols, one ask a batch taking 90 s: about 31 minutes, well inside the limit and
+    # with room for the whole backoff three times over
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.5,) * 14, chunk=200, clock=clock, cost=90.0)
+    yahoo.run(monkeypatch)
+    spent = clock.now
+    assert len(yahoo.calls) == 14 and spent == 13 * ip.YAHOO_PAUSE + 14 * 90.0
+    assert spent + 3 * sum(ip.YAHOO_BACKOFF) < ip.YAHOO_TIME_LIMIT
+    # holdings 20 min + Yahoo at most until the deadline + one more ask, the census and the upload: 180 minutes
+    assert ip.YAHOO_DEADLINE + 10 * 60 + 15 * 60 <= 180 * 60 and ip.YAHOO_TIME_LIMIT < ip.YAHOO_DEADLINE
+    # a source that throttles every batch after the first: the run ends before the limit is passed
+    monkeypatch.setattr(ip, "YAHOO_TIME_LIMIT", 900.0)
+    clock = ip._FakeClock()
+    yahoo = FakeYahoo((0.5,) * 5, chunk=200, plan={b: (0.0,) * 9 for b in range(1, 5)}, clock=clock, cost=20.0)
+    with pytest.raises(SystemExit) as halt:
+        yahoo.run(monkeypatch)
+    assert "would pass the limit of 15 minutes of Yahoo" in str(halt.value) and "No verdict" in str(halt.value)
+    assert sum(clock.slept) + 20.0 * len(yahoo.calls) == clock.now <= 900.0
+    assert waits(clock) == [120.0, 300.0]                          # the 600 s wait was not taken
+
+
+def test_yahoo_ends_by_the_deadline_counted_from_the_scripts_start(monkeypatch):
+    # the holdings took 140 minutes: Yahoo has 10 minutes left of the 150, not its own 90
+    clock = ip._FakeClock()
+    clock.now = 140 * 60.0
+    yahoo = FakeYahoo((0.5,) * 14, chunk=200, clock=clock, cost=60.0)
+    with pytest.raises(SystemExit) as halt:
+        yahoo.run(monkeypatch, started=0.0)
+    assert "150 minutes since the script started" in str(halt.value) and "No verdict" in str(halt.value)
+    assert clock.now <= ip.YAHOO_DEADLINE and 5 <= len(yahoo.calls) < 14
+    # a deadline already passed: no Yahoo request at all
+    clock = ip._FakeClock()
+    clock.now = ip.YAHOO_DEADLINE + 1.0
+    yahoo = FakeYahoo((0.5,) * 2, clock=clock)
+    with pytest.raises(SystemExit):
+        yahoo.run(monkeypatch, started=0.0)
+    assert yahoo.calls == []
 
 
 def test_yahoo_series_are_accepted_only_when_they_agree_with_the_file(world, bundle, panel):
@@ -1064,6 +1345,110 @@ def test_a_saved_panel_with_holdout_months_is_cut_while_the_guard_is_locked(bund
     assert len(loaded.tiingo) == len(bundle.tiingo) - 2          # tickers that start later are dropped
     assert loaded.tiingo["end"].dropna().max() <= pc.DEV_END     # later last days become unknown
     assert loaded.fingerprint == bundle.fingerprint
+
+
+def twin_world():
+    """The module's world, built again: same holdings, its own request log."""
+    return ip.SyntheticWorld(seed=3, n_small=60, n_mid=40, n_large=25, end=WORLD_END, closed=("2009-10-30",),
+                             swaps_from="2011-01-01")
+
+
+def test_the_holdings_are_saved_before_yahoo_and_a_later_run_asks_only_yahoo(bundle, panel, tmp_path):
+    first = twin_world()
+    out = tmp_path / "out" / "panel"
+    seen = []
+
+    def throttled(tickers, start=None, end=None, **_ignored):
+        # what is on disk when Yahoo is asked for the first time
+        seen.append((ip.bundle_kind(out), (out / "yahoo.csv.gz").exists(), len(first.requests)))
+        return pd.DataFrame()
+
+    first.download = throttled
+    said = []
+    with pytest.raises(SystemExit) as halt:
+        first.collect(pc.HoldoutGuard(), WORLD_END, ETFS, say=said.append, out_dir=out)
+    assert "no bar for any" in str(halt.value) and "No verdict" in str(halt.value)
+    assert "the holdings are saved under" in str(halt.value) and "panel_run" in str(halt.value)
+    assert seen[0] == ("partial", False, len(first.requests))     # written before the first Yahoo request
+    assert any("saved under" in line and "before any Yahoo request" in line for line in said)
+    # a partial panel is never taken for a complete one
+    assert ip.has_partial(out) and not ip.has_bundle(out)
+    assert sorted(f.name for f in out.iterdir()) == ["fetch_log.csv.gz", "holdings.csv.gz", "meta.json",
+                                                      "tiingo.csv.gz"]
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    assert meta["partial"] is True and "aux_digest" not in meta and meta["fingerprint"] == bundle.fingerprint
+    with pytest.raises(SystemExit) as stop:
+        ip.load_bundle(out, pc.HoldoutGuard())
+    assert "holds the holdings only" in str(stop.value) and "No verdict" in str(stop.value)
+
+    # the next run (the artifact under research/in) asks neither the holdings endpoint nor Tiingo
+    second = twin_world()
+    again = tmp_path / "again" / "panel"
+    said = []
+    done = second.collect(pc.HoldoutGuard(), WORLD_END, ETFS, in_dir=out, say=said.append, out_dir=again)
+    assert second.requests == [] and len(second.yahoo_calls) > 0
+    assert any("only Yahoo is asked" in line for line in said)
+    assert done.meta["source"].startswith("saved holdings of run") and done.fingerprint == bundle.fingerprint
+    assert ip.aux_digest(done.yahoo, done.tiingo) == ip.aux_digest(bundle.yahoo, bundle.tiingo)
+    whole = ip.assemble(done, ETFS)
+    pd.testing.assert_frame_equal(whole.ret, panel.ret)
+    pd.testing.assert_frame_equal(whole.exits, panel.exits)
+    assert whole.yahoo_stats == panel.yahoo_stats
+    assert ip.snapshot_coverage(done.log) == ip.snapshot_coverage(bundle.log)
+    # it saved the holdings again before Yahoo, and the complete panel then replaces them
+    assert ip.has_partial(again)
+    meta = ip.save_bundle(done, again)
+    assert meta["partial"] is False and ip.has_bundle(again) and not ip.has_partial(again)
+    loaded = ip.load_bundle(again, pc.HoldoutGuard())
+    assert loaded.fingerprint == bundle.fingerprint and len(loaded.yahoo) == len(bundle.yahoo)
+
+
+def test_a_failure_to_save_the_holdings_does_not_stop_the_run(bundle, tmp_path, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise ValueError("a bug in the partial save")
+
+    monkeypatch.setattr(ip, "save_partial", broken)
+    world = twin_world()
+    said = []
+    done = world.collect(pc.HoldoutGuard(), WORLD_END, ETFS, say=said.append, out_dir=tmp_path / "panel")
+    assert any("could not be saved" in line and "a bug in the partial save" in line for line in said)
+    assert done.fingerprint == bundle.fingerprint and len(world.yahoo_calls) > 0
+    assert ip.aux_digest(done.yahoo, done.tiingo) == ip.aux_digest(bundle.yahoo, bundle.tiingo)
+
+
+@pytest.mark.parametrize("part, digest", [("holdings-price", "fingerprint"), ("holdings-name", "label_digest"),
+                                           ("fetch_log", "log_digest"), ("tiingo", "tiingo_digest"),
+                                           ("meta", "not marked partial")])
+def test_a_tampered_partial_panel_is_refused(bundle, tmp_path, part, digest):
+    folder = tmp_path / "panel"
+    ip.save_partial(bundle.holdings, bundle.log, bundle.tiingo, folder)
+    assert ip.load_partial(folder, pc.HoldoutGuard()).fingerprint == bundle.fingerprint
+    if part == "meta":
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        meta["partial"] = False
+        (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    else:
+        path = folder / f"{part.split('-')[0]}.csv.gz"
+        text = gzip.decompress(path.read_bytes()).decode("utf-8").splitlines()
+        if part == "holdings-price":
+            cells = text[500].split(",")
+            cells[-2] = str(float(cells[-2]) + 0.01)
+            text[500] = ",".join(cells)
+        elif part == "holdings-name":
+            text[300] = text[300].replace(text[300].split(",")[8], "RENAMED CO", 1)
+        elif part == "fetch_log":
+            text[20] = text[20].replace(",ok,", ",failed,")
+        else:
+            text = text[:-3]
+        path.write_bytes(gzip.compress(("\n".join(text) + "\n").encode("utf-8")))
+    with pytest.raises(SystemExit) as stop:
+        ip.load_partial(folder, pc.HoldoutGuard())
+    assert digest in str(stop.value) and "No verdict" in str(stop.value)
+    # a run that finds it stops before any request
+    world = twin_world()
+    with pytest.raises(SystemExit):
+        world.collect(pc.HoldoutGuard(), WORLD_END, ETFS, in_dir=folder)
+    assert world.requests == [] and world.yahoo_calls == []
 
 
 def test_no_local_path_or_other_header_in_the_module():

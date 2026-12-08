@@ -28,7 +28,7 @@ delisted is in the pool, and priced, for as long as the index held it.
   state file and fingerprint) asks for anything later.  PASS-A or PASS-B is
   decided there.
 
-    python research/smallcap_mom_study.py --stage census    # on Actions, about 45 minutes
+    python research/smallcap_mom_study.py --stage census    # on Actions, about 65 minutes
     python research/smallcap_mom_study.py --stage dev       # on Actions, about 55 minutes
     python research/smallcap_mom_study.py --selftest        # synthetic data, no network
 """
@@ -837,7 +837,9 @@ def describe_panel(out: pc.Output, panel: ip.Panel, bundle: ip.Bundle, recorded:
         f"digest {ip.aux_digest(bundle.yahoo, bundle.tiingo)}, label digest {ip.label_digest(bundle.holdings)} "
         "(Yahoo's split-adjusted closes and the old files' later labels can change between downloads)", key=True)
     if bundle.meta.get("yahoo_batches"):
-        out(f"  Yahoo batches, symbols with bars / asked: {bundle.meta['yahoo_batches']}", key=True)
+        out(f"  Yahoo batches, symbols with bars / asked: {bundle.meta['yahoo_batches']}; asked again "
+            f"{bundle.meta.get('yahoo_asked_again', 0)}; without bars and without a stated reason "
+            f"{bundle.meta.get('yahoo_unclear', 0)}", key=True)
     stats = panel.stats
     log = bundle.log
     out(f"  month-ends {len(panel.dates)}: {panel.dates[0].date()} .. {panel.dates[-1].date()}; "
@@ -1145,10 +1147,12 @@ def report_dev(out: pc.Output, res: dict, verdict: str, checks: list) -> None:
 def load_inputs(guard: pc.HoldoutGuard, out: pc.Output, end, etfs: tuple[str, ...], source=None,
                 in_dir=ip.IN_DIR, out_dir=ip.OUT_DIR, known: ip.Bundle | None = None) -> ip.Bundle:
     """The bundle up to ``end`` (downloaded, or loaded from ``in_dir``), saved
-    under ``out_dir`` for the run's artifact.  ``source`` is a SyntheticWorld
-    in the tests and the selftest."""
+    under ``out_dir`` for the run's artifact; when the holdings are in hand
+    and Yahoo is still to be asked, they are saved there first as a partial
+    panel (not in a holdout run, which extends ``known``).  ``source`` is a
+    SyntheticWorld in the tests and the selftest."""
     collector = ip.collect if source is None else source.collect
-    bundle = collector(guard, end, etfs, say=out, in_dir=in_dir, known=known)
+    bundle = collector(guard, end, etfs, say=out, in_dir=in_dir, known=known, out_dir=out_dir)
     if out_dir is not None:
         try:
             ip.save_bundle(bundle, out_dir)
@@ -1188,10 +1192,15 @@ def develop(guard: pc.HoldoutGuard, out: pc.Output, settings: Settings = Setting
     panel = ip.assemble(bundle, DEV_ETFS)
     recorded = pc.study_state(pc.load_state(state_path), STUDY)["panel_fingerprint"]
     describe_panel(out, panel, bundle, recorded)
-    if os.environ.get("PANEL_RUN", "").strip() and not str(bundle.meta.get("source", "")).startswith("saved"):
+    source = str(bundle.meta.get("source", ""))
+    if os.environ.get("PANEL_RUN", "").strip() and not source.startswith("saved"):
         out(f"  the saved panel of run {os.environ['PANEL_RUN'].strip()} was asked for but not found under "
             f"{in_dir}: everything was downloaded again (the Yahoo, Tiingo and label digests above are not "
             "covered by the registered fingerprint)", key=True)
+    elif source.startswith("saved holdings"):
+        out(f"  the saved panel under {in_dir} held the holdings only (saved before Yahoo was asked): Yahoo was "
+            "asked in this run (the Yahoo/Tiingo digest above is not covered by the registered fingerprint)",
+            key=True)
     pc.require_census_fingerprint(STUDY, panel.fingerprint, state_path)
     window_line(out, panel.dates)
     data = study_data(panel)
@@ -1339,6 +1348,10 @@ def stage_dev(holdout: bool, source=None, settings: Settings | None = None) -> i
         return _finish(out, outcome.verdict, outcome.payload["note"], started, "smallcap_dev_report.txt")
     out("  --holdout: the development result is recomputed first from data cut at "
         f"{pc.DEV_END.date()}; unless it is {PASS} nothing later is requested", key=True)
+    if ip.has_partial(ip.IN_DIR):
+        raise SystemExit(f"The saved panel under {ip.IN_DIR} holds the holdings only (saved before Yahoo was asked): "
+                         "a holdout run would ask Yahoo for the development period and then again for the whole "
+                         "period. Give it the run id of a complete panel (a development run's). No verdict")
     outcome = pc.open_holdout(guard, STUDY, lambda g: develop(g, out, settings, source=source))
     word, note = run_holdout(guard, out, outcome, settings, source=source)
     return _finish(out, word, note, started, "smallcap_holdout_report.txt")

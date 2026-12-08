@@ -57,7 +57,18 @@ What this module does, in the order a run does it:
    fund-company data and is not committed.  A run saves it under
    research/out/panel/ (the run's artifact); a later run that finds one
    under research/in/panel/ loads it instead of downloading, and both check
-   the fingerprint.
+   the fingerprint.  The holdings, fetch log and ticker list are saved there
+   first, before any Yahoo request, as a partial panel (``save_partial``):
+   a run that fails at Yahoo still leaves them in its artifact, and a later
+   run that finds them checks them (``load_partial``) and asks only Yahoo.
+
+Yahoo is asked in equal batches of at most ``YAHOO_CHUNK`` symbols (the
+ETFs first), ``YAHOO_PAUSE`` seconds apart.  yfinance's stated reason for
+each symbol without bars is read from its log (``YahooDownload``): a rate
+limit marks the batch throttled, and its symbols without bars are asked
+again after a growing wait, the answers merged; a batch that passed
+narrowly asks once more at the end; the time spent on Yahoo is bounded,
+also from the script's start (``load_yahoo``).
 
 ``SyntheticWorld`` at the bottom is a made-up universe served through the
 same interfaces, for the unit tests and the studies' ``--selftest``.
@@ -70,6 +81,7 @@ import hashlib
 import http.client
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -86,6 +98,8 @@ import pandas as pd
 from pandas.tseries.holiday import GoodFriday, USMemorialDay
 
 from research import prereg_common as pc
+
+PROCESS_START = time.monotonic()     # the studies import this module first: the script's start, for YAHOO_DEADLINE
 
 # -- registered (the pre-registration states these) ---------------------
 FUNDS = {"IJR": 239774, "IJH": 239763, "IVV": 239726}     # IVV's id was verified on 2026-12-08
@@ -133,7 +147,7 @@ YAHOO_DIVIDEND_TOL = 0.003    # ... within 0.3% of a stock-dividend ratio
 FUND_RANK = {"IJR": 0, "IJH": 1, "IVV": 2}      # small to large: a move up is a promotion
 YAHOO_MIN_MONTHS = 6          # overlapping monthly returns needed to accept a Yahoo series
 YAHOO_VERIFY_SHARE = 0.80     # share of them that must agree within YAHOO_TOL
-YAHOO_CHUNK = 400             # symbols per Yahoo batch
+YAHOO_CHUNK = 200             # symbols per Yahoo batch
 MERGER_AFTER_BDAYS = 10       # the ticker's last day is at most this many business days after the first file without it
 MERGER_BEFORE_BDAYS = 5       # ... and at most this many before the last file with it
 PRICE_CONFLICT_TOL = 0.005    # two lines or funds quoting one security on one day further apart than this
@@ -141,7 +155,13 @@ LABELS_FROM = pd.Timestamp("2015-01-01")       # files from here on carry point-
 LINK_UNITS_TOL = 0.01         # before LABELS_FROM: units of the two lines agree within 1% (after the fund median)
 LINK_PRICE_TOL = 0.20         # ... and their prices within 20%
 YAHOO_BATCH_MIN_SIZE = 100    # batches this large are compared with each other
-YAHOO_BATCH_FLOOR = 0.5       # a batch with bars for less than half the best batch's share: throttled, SystemExit
+YAHOO_BATCH_FLOOR = 0.5       # a batch with bars for less than half the best batch's share: throttled
+YAHOO_PAUSE = 45.0            # seconds between two Yahoo asks
+YAHOO_BACKOFF = (120.0, 300.0, 600.0)   # waits before asking a throttled batch again; then SystemExit
+YAHOO_RECHECK = 0.8           # at the end, a batch below 80% of the best batch's share is asked once more
+YAHOO_TIME_LIMIT = 5400.0     # seconds of Yahoo (requests and waits) per panel: a wait that would pass it, SystemExit
+YAHOO_DEADLINE = 9000.0       # ... or that would pass this many seconds since the script started
+YAHOO_TZ = "America/New_York"   # the exchange timezone yfinance is given for every symbol instead of asking Yahoo
 OTC_TAG = re.compile(r"non-nms|nnqs|otc|pink|grey|no market|unlisted", re.IGNORECASE)
 
 HOLDINGS_URL = ("https://www.blackrock.com/varnish-api/blk-one01-product-data/product-data/api/v2/get-product-data"
@@ -193,9 +213,18 @@ CONSTANTS = {
     "YAHOO_VERIFIED": f"a symbol is the security when >= {YAHOO_VERIFY_SHARE:.0%} of at least {YAHOO_MIN_MONTHS} "
                       f"overlapping monthly returns agree with the file within {YAHOO_TOL:.0%}, months whose "
                       "ratio is a split or stock-dividend ratio not counted",
-    "YAHOO_BATCHES": f"{YAHOO_CHUNK} symbols a batch, the pause apart; a batch without any bar, or one of >= "
-                     f"{YAHOO_BATCH_MIN_SIZE} symbols with bars for less than {YAHOO_BATCH_FLOOR:.0%} of the best "
-                     "batch's share, ends the run without a verdict (throttled)",
+    "YAHOO_BATCHES": f"the ETFs first, then the rest in order, in equal batches of at most {YAHOO_CHUNK}, "
+                     f"{YAHOO_PAUSE:.0f}s between two asks (a download that raises: 3 tries, {YAHOO_PAUSE:.0f} / "
+                     f"{2 * YAHOO_PAUSE:.0f}s apart); yfinance gets the timezone {YAHOO_TZ} (no latest-bar request) "
+                     "and its stated reason for each symbol without bars is read; a batch is throttled when a "
+                     f"symbol was refused with a rate limit, when its >= {YAHOO_BATCH_MIN_SIZE} symbols have no bar, "
+                     f"or with bars for less than {YAHOO_BATCH_FLOOR:.0%} of the best batch's share: its symbols "
+                     f"without bars are asked again after {' / '.join(f'{w:.0f}' for w in YAHOO_BACKOFF)}s, answers "
+                     "merged symbol by symbol, then no verdict; symbols without bars and without Yahoo's 'no data' "
+                     f"are asked once more; at the end a batch below {YAHOO_RECHECK:.0%} of the best share asks its "
+                     f"symbols without bars once more after {YAHOO_BACKOFF[0]:.0f}s, and the floor applies to every "
+                     f"batch; a wait that would pass {YAHOO_TIME_LIMIT / 60:.0f} minutes of Yahoo or "
+                     f"{YAHOO_DEADLINE / 60:.0f} minutes since the script started: no verdict",
     "EXIT": "in IJR or IJH at t and no file price at t+1 in any of the three funds; measured from the verified "
             "Yahoo close on both month-ends, else by class: failure (ticker of 5 letters ending in Q, exchange "
             f"tag matching over-the-counter, or split-free price down more than {-FAILURE_DROP:.0%} over 12 "
@@ -205,7 +234,9 @@ CONSTANTS = {
     "FINGERPRINT": "sha256 over the sorted lines date,fund,identifier,price,units dated up to the end of the "
                    "development period (labels and Yahoo data are not in it: both change between downloads); "
                    "a saved panel also records digests of its labels, Yahoo/Tiingo tables and fetch log, "
-                   "checked when it is loaded",
+                   "checked when it is loaded; the holdings, fetch log and ticker list are saved before the first "
+                   "Yahoo request as a partial panel (no Yahoo table), which a later run checks the same way and "
+                   "completes by asking Yahoo only; it is never loaded as a complete panel",
 }
 
 
@@ -1145,55 +1176,347 @@ def yahoo_candidates(panel: Panel) -> dict[int, list[str]]:
     return out
 
 
+def batch_throttled(asked: int, got: int, best: float | None) -> bool:
+    """The comparison every Yahoo batch must pass: a batch of at least
+    ``YAHOO_BATCH_MIN_SIZE`` symbols without a single bar, or with bars for
+    less than ``YAHOO_BATCH_FLOOR`` of ``best`` (the best share among the
+    other batches; None before there is one), was throttled rather than
+    answered.  Smaller batches are never compared."""
+    if asked < YAHOO_BATCH_MIN_SIZE:
+        return False
+    return got == 0 or (best is not None and got / asked < YAHOO_BATCH_FLOOR * best)
+
+
+_RATE_LIMITED = re.compile(r"rate.?limit|too many requests", re.IGNORECASE)
+_SUMMARY_LINE = re.compile(r"\s*\[([^\]]*)\]:\s*(.*)", re.DOTALL)        # "['A', 'B']: reason"
+_TICKER_LINE = re.compile(r".*ticker '([^']+)' reason: (.*)", re.DOTALL)  # a failed timezone request
+_REASON_RANK = {"absent": 0, "unclear": 1, "limited": 2}
+
+
+def yahoo_failures(messages: list[str]) -> dict[str, str]:
+    """yfinance's stated reason for each symbol of one download that came
+    back without bars, read from what it logged at ERROR: its summary lines
+    ("['A', 'B']: reason") and the per-ticker line of a timezone request
+    that failed ("... ticker 'A' reason: ...").  "limited": a rate limit
+    (Yahoo throttled the request); "absent": Yahoo answered that it has no
+    data for the symbol (its own error text, or no timezone without a
+    failed request); "unclear": anything else (a network error, an answer
+    that was not Yahoo's).  A symbol keeps the gravest reason it was given;
+    a symbol yfinance gave no reason for is not in the result."""
+    out: dict[str, str] = {}
+
+    def put(symbol: str, kind: str) -> None:
+        symbol = symbol.strip().upper()
+        if symbol and _REASON_RANK[kind] > _REASON_RANK.get(out.get(symbol, ""), -1):
+            out[symbol] = kind
+
+    for text in messages:
+        line = _SUMMARY_LINE.match(text)
+        if line:
+            reason = line.group(2)
+            if _RATE_LIMITED.search(reason):
+                kind = "limited"
+            elif "possibly delisted" in reason and ("no timezone found" in reason or "Yahoo error" in reason):
+                kind = "absent"
+            else:
+                kind = "unclear"
+            for symbol in re.findall(r"'([^']+)'", line.group(1)):
+                put(symbol, kind)
+            continue
+        line = _TICKER_LINE.match(text)
+        if line:
+            put(line.group(1), "limited" if _RATE_LIMITED.search(line.group(2)) else "unclear")
+    return out
+
+
+class _Captured(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.ERROR)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.messages.append(record.getMessage())
+        except Exception:               # a message that cannot be formatted gives no reason
+            pass
+
+
+class YahooDownload:
+    """``yfinance.download`` (or the stand-in ``download``) that keeps the
+    reasons yfinance gives for the symbols it returns without bars: during
+    a call the "yfinance" logger is set to ERROR, kept from printing, and
+    read by ``yahoo_failures`` into ``reasons`` (the last call's)."""
+
+    def __init__(self, download: Callable | None = None) -> None:
+        self.download = download
+        self.reasons: dict[str, str] = {}
+
+    def __call__(self, tickers, *args, **kwargs):
+        download = self.download
+        if download is None:
+            import yfinance as yf
+
+            download = yf.download
+        logger = logging.getLogger("yfinance")
+        captured = _Captured()
+        level, propagate = logger.level, logger.propagate
+        logger.addHandler(captured)
+        logger.setLevel(logging.ERROR)
+        logger.propagate = False
+        try:
+            return download(tickers, *args, **kwargs)
+        finally:
+            logger.removeHandler(captured)
+            logger.setLevel(level)
+            logger.propagate = propagate
+            self.reasons = yahoo_failures(captured.messages)
+
+
+def seed_yahoo_timezones(symbols: list[str]) -> int:
+    """yfinance's timezone cache given ``YAHOO_TZ`` for every symbol it has
+    none for, so that it does not ask Yahoo for each symbol's latest bar to
+    learn the exchange's timezone (one request less per listed symbol, and
+    no bar after the period is requested).  Returns how many symbols have
+    ``YAHOO_TZ`` there now; 0 when the cache cannot be used (yfinance then
+    asks as before)."""
+    try:
+        from yfinance import cache as yf_cache
+
+        store = yf_cache.get_tz_cache()
+        for symbol in symbols:
+            if store.lookup(symbol) is None:
+                store.store(symbol, YAHOO_TZ)
+        return sum(store.lookup(symbol) == YAHOO_TZ for symbol in symbols)
+    except Exception:
+        return 0
+
+
+def yahoo_batches(symbols: list[str]) -> list[list[str]]:
+    """``symbols`` in their order, cut into the fewest batches of at most
+    ``YAHOO_CHUNK``, of equal size within one symbol (no short last batch
+    escapes the comparison)."""
+    if not symbols:
+        return []
+    count = math.ceil(len(symbols) / YAHOO_CHUNK)
+    size, extra = divmod(len(symbols), count)
+    out, a = [], 0
+    for k in range(count):
+        b = a + size + (1 if k < extra else 0)
+        out.append(symbols[a:b])
+        a = b
+    return out
+
+
+@dataclass
+class _YahooBatch:
+    names: list[str]
+    parts: list[pd.DataFrame] = field(default_factory=list)   # date, symbol, close, adj on the wanted month-ends
+    found: set[str] = field(default_factory=set)              # symbols with at least one close
+    reasons: dict[str, str] = field(default_factory=dict)     # the latest stated reason of a symbol without bars
+    asks: int = 0
+
+    @property
+    def asked(self) -> int:
+        return len(self.names)
+
+    @property
+    def got(self) -> int:
+        return len(self.found)
+
+    @property
+    def share(self) -> float:
+        return self.got / self.asked if self.asked else 0.0
+
+    def missing(self, kind: str | None = None) -> list[str]:
+        """The symbols without bars (with that stated reason; none stated is "unclear")."""
+        return [n for n in self.names if n not in self.found
+                and (kind is None or self.reasons.get(n, "unclear") == kind)]
+
+
 def load_yahoo(guard: pc.HoldoutGuard, symbols: list[str], dates: pd.DatetimeIndex, end, download=None,
-               pause: float = 15.0, say: Callable[[str], None] | None = None,
-               sleep: Callable[[float], None] = time.sleep) -> tuple[pd.DataFrame, int, list[tuple[int, int]]]:
+               pause: float | None = None, say: Callable[[str], None] | None = None,
+               sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
+               retried: list[str] | None = None, first: tuple[str, ...] = (), started: float | None = None,
+               stats: dict | None = None) -> tuple[pd.DataFrame, int, list[tuple[int, int]]]:
     """Month-end closes from Yahoo: (table date, symbol, close, adj; symbols
     without any bar; per batch (symbols asked, symbols with bars)).  ``Close``
     is split-adjusted and not dividend-adjusted, ``Adj Close`` adds
     dividends.  Only the bars on ``dates`` are kept.
 
-    Batches are ``pause`` seconds apart.  A batch that comes back without a
-    single bar, or a batch of at least ``YAHOO_BATCH_MIN_SIZE`` symbols whose
-    share with bars is below ``YAHOO_BATCH_FLOOR`` of the best such batch's,
-    was throttled rather than answered: the run ends without a verdict
-    instead of reading the missing names as dead ones."""
+    The symbols in ``first`` (the ETFs) open the first batch, the others
+    follow in order, in equal batches (``yahoo_batches``), every ask but the
+    first ``pause`` seconds (``YAHOO_PAUSE`` when None) after the one
+    before.  Each ask goes through ``YahooDownload``, which keeps yfinance's
+    stated reason for every symbol without bars.  A batch is throttled
+    rather than answered when one of its symbols was refused with a rate
+    limit, or when it fails ``batch_throttled`` against the best other
+    batch: its symbols without bars are asked again after each wait of
+    ``YAHOO_BACKOFF``, the answers merged symbol by symbol, and only a batch
+    still throttled after the last ends the run without a verdict, instead
+    of reading the missing names as dead ones.  Symbols without bars and
+    without a stated reason that is a rate limit or Yahoo's own "no data"
+    are asked once more.  When every batch is in, a batch whose share is
+    below ``YAHOO_RECHECK`` of the best batch's (one that passed the floor
+    narrowly) asks its symbols without bars once more after the first wait
+    of ``YAHOO_BACKOFF``, and the floor is applied to every batch against
+    the final best.  A wait that would carry the time spent here past
+    ``YAHOO_TIME_LIMIT``, or past ``YAHOO_DEADLINE`` after ``started`` (the
+    script's start on ``clock``; this call's when None), ends the run
+    without a verdict.  Each extra ask is printed through ``say`` and
+    appended to ``retried``; ``stats`` (when given) receives the counts.
+    With the real yfinance (``download`` None) its timezone cache is filled
+    first (``seed_yahoo_timezones``).  ``sleep`` and ``clock`` are replaced
+    in tests."""
     end = guard.check(end)
-    symbols = sorted(dict.fromkeys(symbols))
+    pause = YAHOO_PAUSE if pause is None else float(pause)
+    say = say or (lambda text: None)
+    retried = [] if retried is None else retried
+    head = list(dict.fromkeys(first))
+    symbols = head + sorted(set(symbols) - set(head))
     start = (pd.Timestamp(dates[0]) - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
     wanted = dates[dates <= end] if end is not None else dates
-    parts: list[pd.DataFrame] = []
-    absent = 0
-    batches: list[tuple[int, int]] = []
-    for number, a in enumerate(range(0, len(symbols), YAHOO_CHUNK)):
-        if number and pause > 0:
-            sleep(pause)
-        batch = symbols[a:a + YAHOO_CHUNK]
-        frames, missing = pc.yahoo_daily(guard, batch, start, end, fields=("Close", "Adj Close"),
-                                         download=download, pause=pause)
-        absent += len(missing)
-        batches.append((len(batch), len(batch) - len(missing)))
-        close = frames["Close"].reindex(index=wanted, columns=batch).to_numpy(dtype=float)
-        adj = frames["Adj Close"].reindex(index=wanted, columns=batch).to_numpy(dtype=float)
+    batches = [_YahooBatch(names) for names in yahoo_batches(symbols)]
+    began = clock()
+    started = began if started is None else started
+    stop_at = min(began + YAHOO_TIME_LIMIT, started + YAHOO_DEADLINE)
+    fetch = YahooDownload(download)
+    seeded = None
+    if download is None and symbols:
+        seeded = seed_yahoo_timezones(symbols)
+        say(f"  Yahoo: timezone {YAHOO_TZ} set in yfinance's cache for {seeded}/{len(symbols)} symbols"
+            + ("" if seeded else " (the cache could not be used: yfinance asks Yahoo for each timezone)"))
+
+    def minutes() -> float:
+        return (clock() - began) / 60
+
+    def wait(seconds: float, why: str) -> None:
+        now = clock()
+        if now + seconds > stop_at:
+            raise SystemExit(f"Yahoo: {(now - began) / 60:.1f} minutes spent ({(now - started) / 60:.0f} since the "
+                             f"script started), and {why} ({seconds:.0f}s) would pass the limit of "
+                             f"{YAHOO_TIME_LIMIT / 60:.0f} minutes of Yahoo or {YAHOO_DEADLINE / 60:.0f} minutes since "
+                             f"the script started, after {len(retried)} extra asks: probably throttled. No verdict")
+        if seconds > 0:
+            sleep(seconds)
+
+    def ask(number: int, names: list[str], delay: float, why: str) -> None:
+        wait(delay, why)
+        batch = batches[number]
+        batch.asks += 1
+        frames, missing = pc.yahoo_daily(
+            guard, names, start, end, fields=("Close", "Adj Close"), download=fetch, pause=pause,
+            sleep=lambda seconds: wait(seconds, f"the wait inside batch {number + 1}"), second_ask=False)
+        close = frames["Close"].reindex(index=wanted, columns=names).to_numpy(dtype=float)
+        adj = frames["Adj Close"].reindex(index=wanted, columns=names).to_numpy(dtype=float)
         rows, cols = np.nonzero(np.isfinite(close))
-        parts.append(pd.DataFrame({"date": wanted[rows], "symbol": np.asarray(batch, dtype=object)[cols],
-                                   "close": close[rows, cols], "adj": adj[rows, cols]}))
-        if say is not None:
-            say(f"  Yahoo batch {number + 1}: {batches[-1][1]}/{len(batch)} symbols with bars "
-                f"({batch[0]} .. {batch[-1]}); {min(a + YAHOO_CHUNK, len(symbols))}/{len(symbols)} asked")
-        if batches[-1][1] == 0 and len(batch) >= YAHOO_BATCH_MIN_SIZE:
-            raise SystemExit(f"Yahoo returned no bar for any of the {len(batch)} symbols of batch {number + 1} "
-                             f"({batch[0]} .. {batch[-1]}): throttled or down. No verdict")
-    sized = [(n, got) for n, got in batches if n >= YAHOO_BATCH_MIN_SIZE]
-    if sized:
-        best = max(got / n for n, got in sized)
-        for number, (n, got) in enumerate(batches):
-            if n >= YAHOO_BATCH_MIN_SIZE and got / n < YAHOO_BATCH_FLOOR * best:
-                raise SystemExit(f"Yahoo batch {number + 1} has bars for {got}/{n} symbols against {best:.0%} in "
-                                 f"the best batch: probably throttled. No verdict")
+        batch.parts.append(pd.DataFrame({"date": wanted[rows], "symbol": np.asarray(names, dtype=object)[cols],
+                                         "close": close[rows, cols], "adj": adj[rows, cols]}))
+        lost = set(missing)
+        for name in names:
+            if name in lost:
+                batch.reasons[name] = fetch.reasons.get(name.upper(), "unclear")
+            else:
+                batch.found.add(name)
+                batch.reasons.pop(name, None)
+
+    def tally(batch: _YahooBatch) -> str:
+        limited, unclear = len(batch.missing("limited")), len(batch.missing("unclear"))
+        return ((f", {limited} refused with a rate limit" if limited else "")
+                + (f", {unclear} without a stated reason" if unclear else ""))
+
+    def report(number: int, label: str) -> None:
+        batch = batches[number]
+        say(f"  Yahoo batch {number + 1}, {label}: {batch.got}/{batch.asked} symbols with bars{tally(batch)}; "
+            f"{minutes():.1f} min")
+
+    def note(text: str) -> None:
+        retried.append(text)
+        say(f"  {text}")
+
+    def best(skip: int | None) -> float | None:
+        shares = [b.share for k, b in enumerate(batches) if k != skip and b.asks and b.asked >= YAHOO_BATCH_MIN_SIZE]
+        return max(shares) if shares else None
+
+    def throttled(number: int) -> str:
+        """Why the batch looks throttled ("" when it does not)."""
+        batch = batches[number]
+        limited = batch.missing("limited")
+        if limited:
+            return f"{len(limited)} symbols refused with a rate limit, {batch.got}/{batch.asked} with bars"
+        if batch.asked >= YAHOO_BATCH_MIN_SIZE and batch.got == 0:
+            return f"no bar for any of its {batch.asked} symbols"
+        top = best(number)
+        if batch_throttled(batch.asked, batch.got, top):
+            return f"bars for {batch.got}/{batch.asked} symbols against {top:.0%} in the best batch"
+        return ""
+
+    def settle(number: int) -> None:
+        batch = batches[number]
+        tries, unclear_asked = 0, False
+        while True:
+            why = throttled(number)
+            if why:
+                if tries == len(YAHOO_BACKOFF):
+                    raise SystemExit(f"Yahoo batch {number + 1} ({batch.names[0]} .. {batch.names[-1]}): {why}, "
+                                     f"asked {batch.asks} times (waits of "
+                                     f"{' / '.join(f'{w:.0f}' for w in YAHOO_BACKOFF)}s): probably throttled. "
+                                     "No verdict")
+                delay = YAHOO_BACKOFF[tries]
+                tries += 1
+                names = batch.missing()
+                note(f"Yahoo batch {number + 1} looks throttled ({why}): its {len(names)} symbols without bars "
+                     f"asked again after {delay:.0f}s, retry {tries} of {len(YAHOO_BACKOFF)}")
+                ask(number, names, delay, f"the wait before asking batch {number + 1} again")
+                report(number, f"retry {tries}")
+                continue
+            unclear = batch.missing("unclear")
+            if unclear and not unclear_asked:
+                unclear_asked = True
+                note(f"Yahoo batch {number + 1}: {len(unclear)} symbols without bars and without a stated reason "
+                     "(neither a rate limit nor Yahoo's 'no data') asked again")
+                ask(number, unclear, pause, f"the pause before asking batch {number + 1} again")
+                report(number, "asked again")
+                continue
+            return
+
+    done = 0
+    for number, batch in enumerate(batches):
+        ask(number, batch.names, pause if number else 0.0, f"the pause before batch {number + 1}")
+        done += batch.asked
+        say(f"  Yahoo batch {number + 1}: {batch.got}/{batch.asked} symbols with bars ({batch.names[0]} .. "
+            f"{batch.names[-1]}); {done}/{len(symbols)} asked{tally(batch)}; {minutes():.1f} min")
+        settle(number)
+    # A batch that passed the floor only narrowly may have been throttled in part: asked once more, later.
+    for number, batch in enumerate(batches):
+        top = best(number)
+        if top is None or batch.asked < YAHOO_BATCH_MIN_SIZE or batch.share >= YAHOO_RECHECK * top:
+            continue
+        names = batch.missing()
+        note(f"Yahoo batch {number + 1} has {batch.got}/{batch.asked} symbols with bars, below {YAHOO_RECHECK:.0%} "
+             f"of the best batch's {top:.0%}: its {len(names)} symbols without bars asked once more after "
+             f"{YAHOO_BACKOFF[0]:.0f}s")
+        ask(number, names, YAHOO_BACKOFF[0], f"the wait before asking batch {number + 1} once more")
+        report(number, "asked once more")
+        settle(number)
+    for number, batch in enumerate(batches):        # the floor, against the final best
+        why = throttled(number)
+        if why:
+            raise SystemExit(f"Yahoo batch {number + 1} ({batch.names[0]} .. {batch.names[-1]}): {why}: probably "
+                             "throttled. No verdict")
+    got = sum(batch.got for batch in batches)
+    unclear = sum(len(batch.missing("unclear")) for batch in batches)
+    say(f"  Yahoo: {len(batches)} batches of up to {max((b.asked for b in batches), default=0)} symbols, "
+        f"{got}/{len(symbols)} with bars, {len(retried)} asked again, {unclear} without bars and without a "
+        f"stated reason, {minutes():.1f} minutes")
+    if stats is not None:
+        stats.update({"unclear": unclear, "minutes": round(minutes(), 1), "timezones_seeded": seeded})
+    parts = [part for batch in batches for part in batch.parts]
     table = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=YAHOO_COLUMNS)
     table["symbol"] = table["symbol"].astype(str)
-    return table[YAHOO_COLUMNS].sort_values(["symbol", "date"], kind="stable").reset_index(drop=True), absent, batches
+    table = table.drop_duplicates(["symbol", "date"], keep="first")
+    absent = sum(batch.asked - batch.got for batch in batches)
+    return (table[YAHOO_COLUMNS].sort_values(["symbol", "date"], kind="stable").reset_index(drop=True), absent,
+            [(batch.asked, batch.got) for batch in batches])
 
 
 def _wide_yahoo(yahoo: pd.DataFrame, dates: pd.DatetimeIndex, value: str) -> pd.DataFrame:
@@ -1520,48 +1843,115 @@ def _text_digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def save_bundle(bundle: Bundle, directory=OUT_DIR) -> dict:
-    """Write the bundle as gzip CSV plus meta.json; returns the meta."""
-    directory = Path(directory)
+def tiingo_digest(tiingo: pd.DataFrame) -> str:
+    """Fingerprint of a Tiingo table on its own (the partial panel's)."""
+    return pc.digest_frame(tiingo[TIINGO_COLUMNS].sort_values(["ticker", "start", "end"], kind="stable")
+                           .reset_index(drop=True))
+
+
+def _write_tables(directory: Path, holdings: pd.DataFrame, log: pd.DataFrame, tiingo: pd.DataFrame,
+                  yahoo: pd.DataFrame | None) -> str:
+    """The gzip CSV files of a bundle (the Yahoo table only when given);
+    returns the fetch log's text, which its digest covers."""
     directory.mkdir(parents=True, exist_ok=True)
-    bundle.holdings[HOLDINGS_COLUMNS].to_csv(directory / "holdings.csv.gz", index=False, compression="gzip")
-    bundle.yahoo[YAHOO_COLUMNS].to_csv(directory / "yahoo.csv.gz", index=False, compression="gzip")
-    bundle.tiingo[TIINGO_COLUMNS].to_csv(directory / "tiingo.csv.gz", index=False, compression="gzip")
-    log_text = bundle.log.reindex(columns=LOG_COLUMNS).to_csv(index=False, lineterminator="\n")
+    holdings[HOLDINGS_COLUMNS].to_csv(directory / "holdings.csv.gz", index=False, compression="gzip")
+    if yahoo is not None:
+        yahoo[YAHOO_COLUMNS].to_csv(directory / "yahoo.csv.gz", index=False, compression="gzip")
+    tiingo[TIINGO_COLUMNS].to_csv(directory / "tiingo.csv.gz", index=False, compression="gzip")
+    log_text = log.reindex(columns=LOG_COLUMNS).to_csv(index=False, lineterminator="\n")
     (directory / "fetch_log.csv.gz").write_bytes(gzip.compress(log_text.encode("utf-8"), mtime=0))
-    meta = dict(bundle.meta)
-    meta.update({
-        "format": PANEL_FORMAT, "fingerprint": bundle.fingerprint,
-        "aux_digest": aux_digest(bundle.yahoo, bundle.tiingo),
-        "label_digest": label_digest(bundle.holdings),
+    return log_text
+
+
+def _holdings_meta(holdings: pd.DataFrame, log_text: str) -> dict:
+    return {
+        "format": PANEL_FORMAT, "fingerprint": panel_fingerprint(holdings),
+        "label_digest": label_digest(holdings),
         "log_digest": _text_digest(log_text),
-        "lines": int(len(bundle.holdings)),
-        "last_date": str(pd.Timestamp(bundle.holdings["date"].max()).date()) if len(bundle.holdings) else "",
+        "lines": int(len(holdings)),
+        "last_date": str(pd.Timestamp(holdings["date"].max()).date()) if len(holdings) else "",
         "saved_by_run": os.environ.get("GITHUB_RUN_ID", ""),
-    })
+    }
+
+
+def save_bundle(bundle: Bundle, directory=OUT_DIR) -> dict:
+    """Write the bundle as gzip CSV plus meta.json (last); returns the meta.
+    A partial panel in ``directory`` is replaced (its meta.json last)."""
+    directory = Path(directory)
+    log_text = _write_tables(directory, bundle.holdings, bundle.log, bundle.tiingo, bundle.yahoo)
+    meta = {k: v for k, v in bundle.meta.items() if k != "tiingo_digest"}
+    meta.update(_holdings_meta(bundle.holdings, log_text))
+    meta.update({"partial": False, "aux_digest": aux_digest(bundle.yahoo, bundle.tiingo)})
     (directory / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     bundle.meta = meta
     return meta
 
 
-def has_bundle(directory=IN_DIR) -> bool:
-    return (Path(directory) / "meta.json").is_file()
-
-
-def load_bundle(directory, guard: pc.HoldoutGuard) -> Bundle:
-    """Read a saved bundle.  While the guard is locked everything after the
-    development period is cut off; the fingerprint recomputed from the lines
-    must be the one recorded when the bundle was saved."""
+def save_partial(holdings: pd.DataFrame, log: pd.DataFrame, tiingo: pd.DataFrame, directory=OUT_DIR,
+                 meta: dict | None = None) -> dict:
+    """The holdings, the fetch log and the whole (clipped) Tiingo list as a
+    partial panel, in the files and with the digests of ``save_bundle`` but
+    without a Yahoo table: written before the first Yahoo request, so a run
+    that fails later still leaves them in its artifact.  Its meta.json says
+    ``partial: true`` and has no Yahoo digest; ``load_bundle`` refuses it and
+    only ``load_partial`` reads it.  A Yahoo table already in ``directory``
+    is removed first.  Returns the meta."""
     directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for stale in ("meta.json", "yahoo.csv.gz"):          # never a complete meta.json beside partial tables
+        (directory / stale).unlink(missing_ok=True)
+    log_text = _write_tables(directory, holdings, log, tiingo, None)
+    meta = dict(meta or {})
+    meta.update(_holdings_meta(holdings, log_text))
+    meta.update({"partial": True, "tiingo_digest": tiingo_digest(tiingo)})
+    (directory / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return meta
+
+
+def bundle_kind(directory) -> str | None:
+    """"complete", "partial" or None (no meta.json) for a saved panel.  A
+    meta.json that cannot be read counts as complete, so that
+    ``load_bundle`` says why it is unusable instead of a silent download."""
+    path = Path(directory) / "meta.json"
+    if not path.is_file():
+        return None
+    try:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "complete"
+    return "partial" if isinstance(meta, dict) and meta.get("partial") is True else "complete"
+
+
+def has_bundle(directory=IN_DIR) -> bool:
+    """A complete saved panel (or an unreadable one) is in ``directory``."""
+    return bundle_kind(directory) == "complete"
+
+
+def has_partial(directory=IN_DIR) -> bool:
+    """A partial panel (holdings without Yahoo) is in ``directory``."""
+    return bundle_kind(directory) == "partial"
+
+
+def _read_tables(directory: Path, yahoo: bool) -> tuple[dict, pd.DataFrame, pd.DataFrame | None, pd.DataFrame,
+                                                          pd.DataFrame, str]:
+    """meta, holdings, Yahoo (None unless ``yahoo``), Tiingo, log, log text."""
     try:
         meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
-        if meta.get("format") != PANEL_FORMAT:
-            raise ValueError(f"panel format {meta.get('format')!r}, expected {PANEL_FORMAT}")
+        if not isinstance(meta, dict) or meta.get("format") != PANEL_FORMAT:
+            raise ValueError(f"panel format {meta.get('format') if isinstance(meta, dict) else meta!r}, "
+                             f"expected {PANEL_FORMAT}")
+        if (meta.get("partial") is True) == yahoo:
+            raise SystemExit(f"The saved panel in {directory} holds the holdings only (a partial panel, saved before "
+                             "Yahoo was asked): it is not a complete panel. No verdict" if yahoo else
+                             f"The saved panel in {directory} is not marked partial: it is not read as one. "
+                             "No verdict")
         holdings = pd.read_csv(directory / "holdings.csv.gz", dtype={c: str for c in TEXT_COLUMNS},
                                keep_default_na=False, na_values={"price": [""], "units": [""]},
                                parse_dates=["date"])
-        yahoo = pd.read_csv(directory / "yahoo.csv.gz", dtype={"symbol": str}, keep_default_na=False,
-                            na_values={"close": [""], "adj": [""]}, parse_dates=["date"])
+        bars = None
+        if yahoo:
+            bars = pd.read_csv(directory / "yahoo.csv.gz", dtype={"symbol": str}, keep_default_na=False,
+                               na_values={"close": [""], "adj": [""]}, parse_dates=["date"])
         tiingo = pd.read_csv(directory / "tiingo.csv.gz", dtype={"ticker": str, "exchange": str},
                              keep_default_na=False, na_values={"start": [""], "end": [""]})
         log_text = gzip.decompress((directory / "fetch_log.csv.gz").read_bytes()).decode("utf-8")
@@ -1575,10 +1965,13 @@ def load_bundle(directory, guard: pc.HoldoutGuard) -> Bundle:
         log[name] = pd.to_datetime(log[name], errors="coerce")
     if set(HOLDINGS_COLUMNS) - set(holdings.columns):
         raise SystemExit(f"The saved panel in {directory} lacks columns. No verdict")
-    # The registered fingerprint covers prices and units only; the Yahoo and Tiingo tables, the labels and
-    # the fetch log were saved with digests of their own, checked here before anything is cut off.
-    found = {"aux_digest": aux_digest(yahoo[YAHOO_COLUMNS], tiingo[TIINGO_COLUMNS]),
-             "label_digest": label_digest(holdings), "log_digest": _text_digest(log_text)}
+    return meta, holdings, bars, tiingo, log, log_text
+
+
+def _checked(directory: Path, meta: dict, found: dict, guard: pc.HoldoutGuard, holdings: pd.DataFrame,
+             log: pd.DataFrame, yahoo: pd.DataFrame, tiingo: pd.DataFrame) -> Bundle:
+    """The digests compared before anything is cut off, then the guard's cut
+    and the fingerprint."""
     for name, value in found.items():
         if value != meta.get(name):
             raise SystemExit(f"The saved panel in {directory}: {name} {value}, its meta.json says "
@@ -1595,6 +1988,36 @@ def load_bundle(directory, guard: pc.HoldoutGuard) -> Bundle:
     return bundle
 
 
+def empty_yahoo() -> pd.DataFrame:
+    return pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"), "symbol": pd.Series(dtype=str),
+                         "close": pd.Series(dtype=float), "adj": pd.Series(dtype=float)})
+
+
+def load_bundle(directory, guard: pc.HoldoutGuard) -> Bundle:
+    """Read a saved complete bundle (a partial one is refused).  While the
+    guard is locked everything after the development period is cut off; the
+    fingerprint recomputed from the lines must be the one recorded when the
+    bundle was saved."""
+    directory = Path(directory)
+    meta, holdings, yahoo, tiingo, log, log_text = _read_tables(directory, yahoo=True)
+    # The registered fingerprint covers prices and units only; the Yahoo and Tiingo tables, the labels and
+    # the fetch log were saved with digests of their own, checked here before anything is cut off.
+    found = {"aux_digest": aux_digest(yahoo[YAHOO_COLUMNS], tiingo[TIINGO_COLUMNS]),
+             "label_digest": label_digest(holdings), "log_digest": _text_digest(log_text)}
+    return _checked(directory, meta, found, guard, holdings, log, yahoo, tiingo)
+
+
+def load_partial(directory, guard: pc.HoldoutGuard) -> Bundle:
+    """Read a partial panel (``save_partial``): holdings, fetch log and
+    Tiingo list, checked like a complete one (Tiingo against its own digest),
+    with an empty Yahoo table.  Only a meta.json marked partial is read."""
+    directory = Path(directory)
+    meta, holdings, _, tiingo, log, log_text = _read_tables(directory, yahoo=False)
+    found = {"tiingo_digest": tiingo_digest(tiingo), "label_digest": label_digest(holdings),
+             "log_digest": _text_digest(log_text)}
+    return _checked(directory, meta, found, guard, holdings, log, empty_yahoo(), tiingo)
+
+
 def reduce_tiingo(tiingo: pd.DataFrame, panel: Panel) -> pd.DataFrame:
     """Only the rows whose ticker some panel security ever carried."""
     wanted: set[str] = set()
@@ -1605,35 +2028,81 @@ def reduce_tiingo(tiingo: pd.DataFrame, panel: Panel) -> pd.DataFrame:
 
 def collect(guard: pc.HoldoutGuard, end, etfs: tuple[str, ...], say: Callable[[str], None] | None = None,
             in_dir=IN_DIR, transport=None, download=None, sleep: Callable[[float], None] = time.sleep,
-            clock: Callable[[], float] = time.monotonic, pause: float = 15.0,
-            known: Bundle | None = None) -> Bundle:
+            clock: Callable[[], float] = time.monotonic, pause: float | None = None,
+            known: Bundle | None = None, out_dir=None, started: float | None = None) -> Bundle:
     """The bundle up to ``end``: loaded from ``in_dir`` when a saved one is
-    there, downloaded otherwise.  With ``known`` (a development bundle, in a
-    holdout run) only the months after it are asked of the holdings endpoint,
-    and the Yahoo and Tiingo tables are fetched afresh for the whole period.
+    there, downloaded otherwise.  A partial panel there (holdings without
+    Yahoo, ``save_partial``) is checked and completed: nothing is asked of
+    the holdings endpoint or Tiingo, only Yahoo.  Without ``known``, the
+    holdings, fetch log and ticker list are saved as a partial panel under
+    ``out_dir`` (when given) before the first Yahoo request (best effort: a
+    failure to save is printed, not raised).  ``started`` is the script's
+    start on ``clock`` for ``YAHOO_DEADLINE`` (``PROCESS_START`` with the
+    real clock, this call's start otherwise, when None).  With ``known``
+    (a development bundle, in a holdout run) only the months after it are
+    asked of the holdings endpoint, the Yahoo and Tiingo tables are fetched
+    afresh for the whole period, and nothing partial is saved.
     """
     say = say or (lambda text: None)
-    if known is None and in_dir is not None and has_bundle(in_dir):
+    kind = bundle_kind(in_dir) if known is None and in_dir is not None else None
+    if kind == "complete":
         bundle = load_bundle(in_dir, guard)
         bundle.meta = dict(bundle.meta, source=f"saved panel of run {bundle.meta.get('saved_by_run') or '?'}")
         say(f"  panel: loaded from {in_dir} ({len(bundle.holdings)} lines to {bundle.meta.get('last_date')}), "
             "nothing downloaded")
         return bundle
     end = guard.check(end)                       # before any URL, the ticker list's included
-    # The ticker list is one request: fetched first, so that its failure costs nothing else.
-    tiingo_all = load_tiingo(guard, transport=transport, sleep=sleep)
-    fetcher = Fetcher(guard, transport=transport, sleep=sleep, clock=clock)
-    holdings, log = download_holdings(guard, end, fetcher, known=None if known is None else known.holdings, say=say)
+    if kind == "partial":
+        partial = load_partial(in_dir, guard)
+        holdings, log, tiingo_all = partial.holdings, partial.log, partial.tiingo
+        holdings_run = str(partial.meta.get("holdings_run") or partial.meta.get("saved_by_run") or "")
+        requests = int(partial.meta.get("holdings_requests") or 0)
+        source = f"saved holdings of run {holdings_run or '?'}, Yahoo asked in this run"
+        say(f"  panel: holdings, fetch log and ticker list loaded from {in_dir} ({len(holdings)} lines to "
+            f"{partial.meta.get('last_date')}, saved before Yahoo by run {holdings_run or '?'}; fingerprint "
+            f"{partial.fingerprint} and digests checked): no holdings or ticker-list request, only Yahoo is asked")
+    else:
+        # The ticker list is one request: fetched first, so that its failure costs nothing else.
+        tiingo_all = load_tiingo(guard, transport=transport, sleep=sleep)
+        fetcher = Fetcher(guard, transport=transport, sleep=sleep, clock=clock)
+        holdings, log = download_holdings(guard, end, fetcher, known=None if known is None else known.holdings,
+                                          say=say)
+        holdings_run, requests, source = os.environ.get("GITHUB_RUN_ID", ""), fetcher.requests, "download"
     got, expected = snapshot_coverage(log)
-    say(f"  holdings: {fetcher.requests} requests, {got}/{expected} snapshots, {len(holdings)} equity lines")
+    by = "" if kind != "partial" else f" (by run {holdings_run or '?'})"
+    say(f"  holdings: {requests} requests{by}, {got}/{expected} snapshots, {len(holdings)} equity lines")
+    saved = None
+    if out_dir is not None and known is None:
+        try:
+            saved = save_partial(holdings, log, tiingo_all, out_dir, {
+                "holdings_run": holdings_run, "holdings_requests": requests, "snapshots": got,
+                "snapshots_expected": expected, "end": "" if end is None else str(end.date())})
+            say(f"  panel: holdings, fetch log and ticker list saved under {out_dir} before any Yahoo request "
+                f"(partial, fingerprint {saved['fingerprint']}); a run given this run's id as panel_run asks "
+                "only Yahoo")
+        except Exception as exc:                 # best effort: Yahoo is still asked
+            saved = None
+            say(f"  the holdings could not be saved under {out_dir}: {exc!r}")
     panel = build_panel(holdings)
     tiingo = reduce_tiingo(tiingo_all, panel)
     symbols = sorted({form for forms in yahoo_candidates(panel).values() for form in forms} | set(etfs))
-    yahoo, absent, batches = load_yahoo(guard, symbols, panel.dates, end, download=download, pause=pause, say=say,
-                                        sleep=sleep)
-    meta = {"source": "download", "holdings_requests": fetcher.requests, "yahoo_symbols": len(symbols),
-            "yahoo_without_bars": absent, "yahoo_batches": " ".join(f"{got_}/{n}" for n, got_ in batches),
-            "snapshots": got, "snapshots_expected": expected}
+    retried: list[str] = []
+    counts: dict = {}
+    if started is None and clock is time.monotonic:
+        started = PROCESS_START
+    try:
+        yahoo, absent, batches = load_yahoo(guard, symbols, panel.dates, end, download=download, pause=pause,
+                                            say=say, sleep=sleep, clock=clock, retried=retried, first=tuple(etfs),
+                                            started=started, stats=counts)
+    except SystemExit as exc:
+        if saved is None:
+            raise
+        raise SystemExit(f"{exc} (the holdings are saved under {out_dir}: a run given this run's id as "
+                         "panel_run asks only Yahoo)") from exc
+    meta = {"source": source, "holdings_requests": requests, "holdings_run": holdings_run,
+            "yahoo_symbols": len(symbols), "yahoo_without_bars": absent,
+            "yahoo_batches": " ".join(f"{got_}/{n}" for n, got_ in batches), "yahoo_asked_again": len(retried),
+            "yahoo_unclear": int(counts.get("unclear", 0)), "snapshots": got, "snapshots_expected": expected}
     return Bundle(holdings, log, yahoo, tiingo, meta)
 
 
@@ -1926,11 +2395,11 @@ class SyntheticWorld:
                           "Adj Close": pd.DataFrame(adj, index=index[keep])}, axis=1)
 
     def collect(self, guard: pc.HoldoutGuard, end, etfs: tuple[str, ...], known: Bundle | None = None,
-                in_dir=None, say=None) -> Bundle:
+                in_dir=None, say=None, out_dir=None) -> Bundle:
         """``collect`` against this world: no network, no waiting."""
         clock = _FakeClock()
         return collect(guard, end, etfs, say=say, in_dir=in_dir, transport=self.transport, download=self.download,
-                       sleep=clock.sleep, clock=clock, pause=0.0, known=known)
+                       sleep=clock.sleep, clock=clock, pause=0.0, known=known, out_dir=out_dir)
 
 
 class _FakeClock:

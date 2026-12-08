@@ -5,6 +5,7 @@ layout of the real holdings JSON) or a hand-built array; nothing is
 downloaded and none of the numbers is a result.
 """
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -943,6 +944,20 @@ def test_the_holdout_is_refused_by_the_state_file_before_any_request(tmp_path, m
     assert printed.startswith("== Pre-registered protocol") and verdicts(printed) == []
 
 
+def test_a_holdout_run_handed_a_partial_panel_stops_before_any_request(tmp_path, monkeypatch, capsys):
+    # the partial panel would make the development part ask Yahoo, and the holdout part ask it again
+    world = ip.SyntheticWorld(seed=8, end="2023-06-30", **SMALL)
+    dev = world.collect(pc.HoldoutGuard(), pc.DEV_END, sm.DEV_ETFS)
+    state = holdout_setup(world, tmp_path, monkeypatch)
+    ip.save_partial(dev.holdings, dev.log, dev.tiingo, tmp_path / "research" / "in" / "panel")
+    before = state.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        sm.main(["--stage", "dev", "--holdout"], source=world, settings=SETTINGS)
+    assert "holds the holdings only" in str(stop.value) and "No verdict" in str(stop.value)
+    assert world.requests == [] and world.yahoo_calls == [] and state.read_text(encoding="utf-8") == before
+    assert verdicts(capsys.readouterr().out) == []
+
+
 def test_the_holdout_stays_shut_when_the_recomputed_development_result_is_not_a_pass(tmp_path, monkeypatch, capsys):
     world = later_world(premium=0.0, seed=6)             # no effect: the development run fails
     holdout_setup(world, tmp_path, monkeypatch)
@@ -1108,6 +1123,53 @@ def test_census_then_development_through_main(tmp_path, monkeypatch, capsys):
     assert (out_dir / "smallcap_dev_report.txt").is_file() and (out_dir / "smallcap_dev_monthly.csv").is_file()
 
 
+def test_a_census_stopped_at_yahoo_keeps_its_holdings_for_the_next_run(tmp_path, monkeypatch, capsys):
+    world = ip.SyntheticWorld(seed=9, premium=PREMIUM, **SMALL)
+    state = sm.write_state(tmp_path / "state.json")
+    monkeypatch.setattr(pc, "STATE_PATH", state)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_RUN_ID", "5151")
+    answer = world.download
+    world.download = lambda tickers, start=None, end=None, **_ignored: pd.DataFrame()    # throttled throughout
+    with pytest.raises(SystemExit) as stop:
+        sm.main(["--stage", "census"], source=world)
+    assert "No verdict" in str(stop.value) and "panel_run asks only Yahoo" in str(stop.value)
+    out_dir = tmp_path / "research" / "out"
+    assert ip.has_partial(out_dir / "panel") and not ip.has_bundle(out_dir / "panel")
+    assert verdicts(capsys.readouterr().out) == []
+    asked = len(world.requests)
+
+    # the workflow's panel_run input puts that artifact under research/in of a fresh runner
+    shutil.copytree(out_dir / "panel", tmp_path / "research" / "in" / "panel")
+    shutil.rmtree(out_dir)
+    world.download = answer
+    monkeypatch.setenv("GITHUB_RUN_ID", "5152")
+    assert sm.main(["--stage", "census"], source=world) == 0
+    text = capsys.readouterr().out
+    assert verdicts(text)[0].startswith("VERDICT: CENSUS-PASS (") and len(world.requests) == asked
+    assert "only Yahoo is asked" in text and "held the holdings only" not in text
+    fingerprint = re.search(r"PANEL FINGERPRINT: ([0-9a-f]{16})", text).group(1)
+    meta = json.loads((out_dir / "panel" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["partial"] is False and meta["saved_by_run"] == "5152" and meta["holdings_run"] == "5151"
+    assert meta["fingerprint"] == fingerprint
+
+    # a development run handed the partial panel still needs the census fingerprint in the state file
+    with pytest.raises(SystemExit) as stop:
+        sm.main(["--stage", "dev"], source=world, settings=SETTINGS)
+    assert "records no census panel fingerprint" in str(stop.value) and len(world.requests) == asked
+    assert "held the holdings only" in capsys.readouterr().out
+    sm.write_state(state, fingerprint=fingerprint)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PANEL_RUN", "5151")
+        patch.setattr(sm, "analyse", _never)
+        with pytest.raises(AssertionError):
+            sm.main(["--stage", "dev"], source=world, settings=SETTINGS)
+    text = capsys.readouterr().out
+    assert f"PANEL FINGERPRINT: {fingerprint} (matches the census record)" in text
+    assert "held the holdings only" in text and "was asked for but not found" not in text
+    assert len(world.requests) == asked
+
+
 def test_protocol_header_names_the_registered_values():
     out = pc.Output(stream=io.StringIO())
     pc.protocol_header(out, sm.TITLE, "dev", sm.RULES, sm.CONSTANTS, pc.HoldoutGuard(), study=sm.STUDY,
@@ -1123,9 +1185,14 @@ def test_protocol_header_names_the_registered_values():
                   "unknown -10% / +5% / -100%", "below 3.0 points", ">= 3.0 points with Newey-West t >= 2.4",
                   "rank IC t >= 2.0", "each >= 1.5 points", "keeps >= 50%", "99th percentile of 500 shuffles",
                   "+-0.5 points", "PASS-A", "PASS-B", "B3_START = 2019-07-01", "ECON_BASIS = ", "NW_LAGS = 4",
-                  "User-Agent 'Mozilla/5.0' only, 1.5s apart"):
+                  "User-Agent 'Mozilla/5.0' only, 1.5s apart", "the ETFs first", "equal batches of at most 200",
+                  "45s between two asks", "3 tries, 45 / 90s apart", "the timezone America/New_York",
+                  "refused with a rate limit", "asked again after 120 / 300 / 600s, answers merged symbol by symbol",
+                  "below 80% of the best share asks its symbols without bars once more after 120s",
+                  "pass 90 minutes of Yahoo or 150 minutes since the script started",
+                  "as a partial panel (no Yahoo table)"):
         assert piece in text, piece
-    assert len(text.encode("utf-8")) < 12_000                    # leaves room for the report
+    assert len(text.encode("utf-8")) < 13_000                    # leaves room for the report
     assert sm.DEV_START == pd.Timestamp("2007-10-01") and sm.GATE_REPLICATION == 0.0075
     assert ip.REGISTERED_GAP == ("2017-01", "2017-06") and sm.DEV_MONTHS == 164
     assert sm.DEV_SEGMENTS == (("2007-10", "2016-12"), ("2018-08", "2022-12")) and sm.SUBPERIOD_MONTHS == (55, 55, 54)

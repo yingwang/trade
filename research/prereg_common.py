@@ -756,7 +756,9 @@ def _field(df, name: str, tickers: list[str]) -> pd.DataFrame | None:
 
 
 def yahoo_daily(guard: HoldoutGuard, tickers: Sequence[str], start: str, end, fields: Sequence[str] = YAHOO_FIELDS,
-                download: Callable | None = None, pause: float = 15.0) -> tuple[dict[str, pd.DataFrame], list[str]]:
+                download: Callable | None = None, pause: float = 15.0,
+                sleep: Callable[[float], None] | None = None,
+                second_ask: bool = True) -> tuple[dict[str, pd.DataFrame], list[str]]:
     """Daily bars from Yahoo for many tickers in one batch (plus one batch for
     the tickers the first left empty), through the guard.
 
@@ -767,9 +769,14 @@ def yahoo_daily(guard: HoldoutGuard, tickers: Sequence[str], start: str, end, fi
     economic basis).  Rows after ``end`` are dropped whatever Yahoo returns.
     ``download`` replaces ``yfinance.download`` in tests; ``fields`` must
     include ``Close``.  yfinance's per-ticker failures are silenced and
-    counted through the second element instead.
+    counted through the second element instead.  ``sleep`` (``time.sleep``
+    when None) takes the waits, ``pause`` seconds before the second batch and
+    after a failed download; tests pass a fake that does not wait.  With
+    ``second_ask`` False the tickers the first batch left empty are not asked
+    again here (the caller decides which of them to ask again).
     """
     end_day = guard.check(end)
+    sleep = time.sleep if sleep is None else sleep
     if "Close" not in fields:
         raise ValueError("fields must include 'Close'")
     tickers = list(dict.fromkeys(tickers))
@@ -788,7 +795,7 @@ def yahoo_daily(guard: HoldoutGuard, tickers: Sequence[str], start: str, end, fi
                                 progress=False, threads=True)
             except Exception as exc:  # a dropped connection or a rate limit: wait and retry
                 last = exc
-                time.sleep(pause * (attempt + 1))
+                sleep(pause * (attempt + 1))
         raise SystemExit(f"Yahoo download failed for {len(batch)} tickers: {last}")
 
     def parse(df, batch: list[str]) -> dict[str, pd.DataFrame]:
@@ -806,8 +813,8 @@ def yahoo_daily(guard: HoldoutGuard, tickers: Sequence[str], start: str, end, fi
 
     frames = {name: part.reindex(columns=tickers) for name, part in parse(get(tickers), tickers).items()}
     missing = without_close(frames)
-    if missing:
-        time.sleep(pause)
+    if missing and second_ask:
+        sleep(pause)
         again = parse(get(missing), missing)
         frames = {name: frames[name].combine_first(again[name]).reindex(columns=tickers) for name in fields}
         missing = without_close(frames)
