@@ -4,7 +4,9 @@
   "studies": {
     "study1": {
       "dev_pass_run": "",
-      "holdout_run": ""
+      "holdout_run": "",
+      "gate_run": "48133996698",
+      "protocol_fingerprint": "ea4f50050d30a27d"
     },
     "study2": {
       "dev_pass_run": "",
