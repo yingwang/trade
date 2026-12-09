@@ -419,5 +419,8 @@
       "qts-reba-f8b582397ea3682c357bc037": 3082.5799939999997,
       "qts-reba-ffb65de018caf3458fc8cc3d": 2972.4
     }
-  }
+  },
+  "missed_sessions": [
+    "2026-12-08"
+  ]
 }
