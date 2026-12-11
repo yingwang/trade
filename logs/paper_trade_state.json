@@ -2756,12 +2756,31 @@
           "purpose": "stop_loss"
         }
       ]
+    },
+    {
+      "date": "2026-12-11T17:12:53.529988",
+      "completed": true,
+      "stop_loss": true,
+      "trades": [
+        {
+          "time": "2026-12-11T17:12:53.465489",
+          "symbol": "PNC",
+          "side": "sell",
+          "qty": 19.0,
+          "requested_qty": 19.0,
+          "status": "filled",
+          "price": 200.21,
+          "signal_price": 200.42,
+          "order_id": "2510d379-d993-4c9b-a3d1-2aff49093cac",
+          "client_order_id": "qts-stop-68d10b781a9a1a74969d672c",
+          "purpose": "stop_loss"
+        }
+      ]
     }
   ],
   "entry_prices": {
     "TGT": 135.65,
     "EOG": 143.9,
-    "PNC": 248.8,
     "AMZN": 254.423846,
     "RTX": 205.446923,
     "MA": 560.62,
@@ -2777,17 +2796,17 @@
     "TMO": 675.12
   },
   "daily_tracker": {
-    "trade_date": "2026-11-24",
-    "total_value_traded": 9056.74,
+    "trade_date": "2026-12-11",
+    "total_value_traded": 3803.9900000000002,
     "total_realised_pnl": 0.0,
     "orders_submitted": 1,
     "orders_filled": 1,
     "orders_rejected": 0,
     "processed_client_order_ids": [
-      "qts-stop-2e1de5374ece8a57befc2a67"
+      "qts-stop-68d10b781a9a1a74969d672c"
     ],
     "processed_fill_values": {
-      "qts-stop-2e1de5374ece8a57befc2a67": 9056.74
+      "qts-stop-68d10b781a9a1a74969d672c": 3803.9900000000002
     }
   },
   "stop_loss_attempts": {},
@@ -2975,7 +2994,8 @@
     "2026-11-24": 113024.95,
     "2026-11-25": 113002.31,
     "2026-12-03": 117115.87,
-    "2026-12-04": 117084.1
+    "2026-12-04": 117084.1,
+    "2026-12-11": 113654.33
   },
   "peak_equity": 130803.52,
   "entry_dates": {
@@ -2994,12 +3014,8 @@
   "equity_history_seeded_at": "2026-10-22T14:38:42.168894",
   "stop_exits": {
     "FCX": "2026-11-18",
-    "AMD": "2026-11-24"
+    "AMD": "2026-11-24",
+    "PNC": "2026-12-11"
   },
-  "missed_sessions": [
-    "2026-12-07",
-    "2026-12-08",
-    "2026-12-09",
-    "2026-12-10"
-  ]
+  "last_session_run": "2026-12-11"
 }
