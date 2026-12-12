@@ -1,0 +1,158 @@
+{
+  "factors": [
+    "momentum",
+    "high_proximity",
+    "short_term_reversal",
+    "vol_contraction",
+    "trend_persistence"
+  ],
+  "stocks": {
+    "ZS": {
+      "momentum": -0.208,
+      "high_proximity": 1.161,
+      "short_term_reversal": 1.487,
+      "vol_contraction": -1.292,
+      "trend_persistence": 0.119
+    },
+    "UNH": {
+      "momentum": -1.328,
+      "high_proximity": -1.296,
+      "short_term_reversal": 0.638,
+      "vol_contraction": 0.578,
+      "trend_persistence": 2.404
+    },
+    "META": {
+      "momentum": -0.573,
+      "high_proximity": 0.304,
+      "short_term_reversal": -2.387,
+      "vol_contraction": 0.323,
+      "trend_persistence": -0.762
+    },
+    "LLY": {
+      "momentum": 1.573,
+      "high_proximity": 0.744,
+      "short_term_reversal": -0.003,
+      "vol_contraction": 0.112,
+      "trend_persistence": -0.547
+    },
+    "MPWR": {
+      "momentum": 1.094,
+      "high_proximity": 0.903,
+      "short_term_reversal": -1.027,
+      "vol_contraction": 0.155,
+      "trend_persistence": -1.131
+    },
+    "NET": {
+      "momentum": 1.035,
+      "high_proximity": 0.891,
+      "short_term_reversal": 2.682,
+      "vol_contraction": -1.619,
+      "trend_persistence": 0.941
+    },
+    "INTU": {
+      "momentum": -0.859,
+      "high_proximity": -1.38,
+      "short_term_reversal": -0.764,
+      "vol_contraction": 1.934,
+      "trend_persistence": 0.355
+    },
+    "AXP": {
+      "momentum": -0.679,
+      "high_proximity": -0.098,
+      "short_term_reversal": -0.604,
+      "vol_contraction": -1.817,
+      "trend_persistence": -1.044
+    },
+    "NEE": {
+      "momentum": -0.153,
+      "high_proximity": -0.111,
+      "short_term_reversal": 1.033,
+      "vol_contraction": -1.146,
+      "trend_persistence": 1.8
+    },
+    "ORCL": {
+      "momentum": -1.701,
+      "high_proximity": -1.505,
+      "short_term_reversal": -0.665,
+      "vol_contraction": 0.818,
+      "trend_persistence": -0.205
+    },
+    "PEP": {
+      "momentum": -1.705,
+      "high_proximity": -2.399,
+      "short_term_reversal": -0.089,
+      "vol_contraction": 1.656,
+      "trend_persistence": -1.458
+    },
+    "MDLZ": {
+      "momentum": -0.561,
+      "high_proximity": 0.436,
+      "short_term_reversal": -0.162,
+      "vol_contraction": 0.685,
+      "trend_persistence": 0.617
+    },
+    "WMT": {
+      "momentum": -0.569,
+      "high_proximity": -0.054,
+      "short_term_reversal": -0.724,
+      "vol_contraction": 0.254,
+      "trend_persistence": 1.467
+    },
+    "TSLA": {
+      "momentum": -0.585,
+      "high_proximity": -0.663,
+      "short_term_reversal": 2.36,
+      "vol_contraction": -2.066,
+      "trend_persistence": -0.487
+    },
+    "CRWD": {
+      "momentum": 1.453,
+      "high_proximity": 1.031,
+      "short_term_reversal": 1.541,
+      "vol_contraction": -1.849,
+      "trend_persistence": 1.125
+    },
+    "QCOM": {
+      "momentum": -0.573,
+      "high_proximity": -0.138,
+      "short_term_reversal": -0.101,
+      "vol_contraction": 0.902,
+      "trend_persistence": -0.817
+    },
+    "FCX": {
+      "momentum": -0.083,
+      "high_proximity": -1.809,
+      "short_term_reversal": 0.445,
+      "vol_contraction": 0.741,
+      "trend_persistence": -0.547
+    },
+    "COST": {
+      "momentum": -0.005,
+      "high_proximity": 0.365,
+      "short_term_reversal": 1.014,
+      "vol_contraction": -0.79,
+      "trend_persistence": 0.203
+    },
+    "NKE": {
+      "momentum": -1.362,
+      "high_proximity": -2.192,
+      "short_term_reversal": -0.361,
+      "vol_contraction": -0.531,
+      "trend_persistence": 0.113
+    },
+    "GS": {
+      "momentum": -0.619,
+      "high_proximity": -1.159,
+      "short_term_reversal": -0.416,
+      "vol_contraction": -1.08,
+      "trend_persistence": -1.216
+    },
+    "ISRG": {
+      "momentum": -1.427,
+      "high_proximity": -2.752,
+      "short_term_reversal": 0.39,
+      "vol_contraction": 0.225,
+      "trend_persistence": 0.148
+    }
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "updated_at": "2026-12-12 06:42 EST",
+  "regime": "high_vol",
+  "strategy": "LightGBM",
+  "total_invested_pct": 80.0,
+  "cash_pct": 20.0,
+  "account_equity_basis": 129504.07,
+  "positions": [
+    {
+      "symbol": "ZS",
+      "weight_pct": 7.13,
+      "dollars": 9233.0,
+      "shares": 35,
+      "price": 257.98,
+      "score": 0.7329
+    },
+    {
+      "symbol": "UNH",
+      "weight_pct": 6.84,
+      "dollars": 8861.0,
+      "shares": 25,
+      "price": 341.69,
+      "score": 0.903
+    },
+    {
+      "symbol": "META",
+      "weight_pct": 6.5,
+      "dollars": 8416.0,
+      "shares": 12,
+      "price": 687.34,
+      "score": 0.432
+    },
+    {
+      "symbol": "LLY",
+      "weight_pct": 6.0,
+      "dollars": 7770.0,
+      "shares": 5,
+      "price": 1374.86,
+      "score": 0.4619
+    },
+    {
+      "symbol": "MPWR",
+      "weight_pct": 4.95,
+      "dollars": 6410.0,
+      "shares": 4,
+      "price": 1361.21,
+      "score": 0.7185
+    },
+    {
+      "symbol": "NET",
+      "weight_pct": 4.28,
+      "dollars": 5537.0,
+      "shares": 17,
+      "price": 309.43,
+      "score": 0.7183
+    },
+    {
+      "symbol": "INTU",
+      "weight_pct": 4.27,
+      "dollars": 5536.0,
+      "shares": 19,
+      "price": 277.49,
+      "score": 0.9037
+    },
+    {
+      "symbol": "AXP",
+      "weight_pct": 4.12,
+      "dollars": 5332.0,
+      "shares": 17,
+      "price": 300.52,
+      "score": 0.9311
+    },
+    {
+      "symbol": "NEE",
+      "weight_pct": 4.12,
+      "dollars": 5332.0,
+      "shares": 66,
+      "price": 80.04,
+      "score": 0.9333
+    },
+    {
+      "symbol": "ORCL",
+      "weight_pct": 3.89,
+      "dollars": 5034.0,
+      "shares": 51,
+      "price": 97.18,
+      "score": 0.7162
+    },
+    {
+      "symbol": "PEP",
+      "weight_pct": 3.49,
+      "dollars": 4516.0,
+      "shares": 33,
+      "price": 133.97,
+      "score": 0.9049
+    },
+    {
+      "symbol": "MDLZ",
+      "weight_pct": 3.4,
+      "dollars": 4406.0,
+      "shares": 68,
+      "price": 64.59,
+      "score": 0.9034
+    },
+    {
+      "symbol": "WMT",
+      "weight_pct": 3.35,
+      "dollars": 4337.0,
+      "shares": 34,
+      "price": 124.17,
+      "score": 0.9025
+    },
+    {
+      "symbol": "TSLA",
+      "weight_pct": 3.05,
+      "dollars": 3946.0,
+      "shares": 11,
+      "price": 349.17,
+      "score": 0.739
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 2.86,
+      "dollars": 3705.0,
+      "shares": 16,
+      "price": 231.4,
+      "score": 0.7242
+    },
+    {
+      "symbol": "QCOM",
+      "weight_pct": 2.72,
+      "dollars": 3518.0,
+      "shares": 22,
+      "price": 155.65,
+      "score": 0.7216
+    },
+    {
+      "symbol": "FCX",
+      "weight_pct": 2.6,
+      "dollars": 3373.0,
+      "shares": 66,
+      "price": 51.04,
+      "score": 0.8901
+    },
+    {
+      "symbol": "COST",
+      "weight_pct": 2.47,
+      "dollars": 3199.0,
+      "shares": 3,
+      "price": 1048.88,
+      "score": 0.8878
+    },
+    {
+      "symbol": "NKE",
+      "weight_pct": 1.64,
+      "dollars": 2124.0,
+      "shares": 62,
+      "price": 34.16,
+      "score": 0.8739
+    },
+    {
+      "symbol": "GS",
+      "weight_pct": 1.16,
+      "dollars": 1509.0,
+      "shares": 1,
+      "price": 792.53,
+      "score": 0.8494
+    },
+    {
+      "symbol": "ISRG",
+      "weight_pct": 1.16,
+      "dollars": 1509.0,
+      "shares": 3,
+      "price": 402.67,
+      "score": 0.86
+    }
+  ],
+  "held_data_missing": []
+}

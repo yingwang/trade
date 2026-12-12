@@ -1,0 +1,106 @@
+{
+  "updated_at": "2026-12-12 06:41 EST",
+  "regime": "high_vol",
+  "total_invested_pct": 80.0,
+  "cash_pct": 20.0,
+  "account_equity_basis": 112780.08,
+  "positions": [
+    {
+      "symbol": "MA",
+      "weight_pct": 9.6,
+      "dollars": 10827.0,
+      "shares": 16,
+      "price": 661.33,
+      "score": 1.4114
+    },
+    {
+      "symbol": "V",
+      "weight_pct": 9.6,
+      "dollars": 10827.0,
+      "shares": 25,
+      "price": 429.4,
+      "score": 1.2831
+    },
+    {
+      "symbol": "HD",
+      "weight_pct": 9.6,
+      "dollars": 10827.0,
+      "shares": 31,
+      "price": 346.02,
+      "score": 1.1373
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 8.09,
+      "dollars": 9125.0,
+      "shares": 39,
+      "price": 231.4,
+      "score": 1.0144
+    },
+    {
+      "symbol": "SBUX",
+      "weight_pct": 7.03,
+      "dollars": 7931.0,
+      "shares": 77,
+      "price": 102.76,
+      "score": 0.9687
+    },
+    {
+      "symbol": "LMT",
+      "weight_pct": 5.85,
+      "dollars": 6595.0,
+      "shares": 10,
+      "price": 610.34,
+      "score": 0.9176
+    },
+    {
+      "symbol": "TGT",
+      "weight_pct": 5.74,
+      "dollars": 6473.0,
+      "shares": 39,
+      "price": 164.3,
+      "score": 0.9129
+    },
+    {
+      "symbol": "NET",
+      "weight_pct": 5.35,
+      "dollars": 6033.0,
+      "shares": 19,
+      "price": 309.43,
+      "score": 0.8961
+    },
+    {
+      "symbol": "LLY",
+      "weight_pct": 5.24,
+      "dollars": 5912.0,
+      "shares": 4,
+      "price": 1374.86,
+      "score": 0.8915
+    },
+    {
+      "symbol": "AMGN",
+      "weight_pct": 4.63,
+      "dollars": 5224.0,
+      "shares": 11,
+      "price": 472.32,
+      "score": 0.8486
+    },
+    {
+      "symbol": "AAPL",
+      "weight_pct": 4.63,
+      "dollars": 5224.0,
+      "shares": 15,
+      "price": 338.65,
+      "score": 0.831
+    },
+    {
+      "symbol": "SNOW",
+      "weight_pct": 4.63,
+      "dollars": 5224.0,
+      "shares": 19,
+      "price": 265.0,
+      "score": 0.7937
+    }
+  ],
+  "held_data_missing": []
+}

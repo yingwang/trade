@@ -1,0 +1,25 @@
+{
+  "updated_at": "2026-12-12 06:44 EST",
+  "symbol": "SPMO",
+  "gross_target": 1.3,
+  "rebalance_band": 0.1,
+  "band": [
+    1.2,
+    1.4
+  ],
+  "gross": 1.307,
+  "in_band": true,
+  "equity": 82276.54,
+  "long_value": 107536.96,
+  "cash": -25260.42,
+  "buying_power": 200061.81,
+  "regt_buying_power": 57016.12,
+  "multiplier": 4.0,
+  "etf_shares": 874.0,
+  "etf_price": 123.04,
+  "target_shares": 869,
+  "holdings_outside_book": [],
+  "last_rebalance": "2026-12-07T17:49:43.949854",
+  "book_start": "2026-12-07",
+  "next_quarterly_alignment": "2027-01-01"
+}

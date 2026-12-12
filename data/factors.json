@@ -1,0 +1,95 @@
+{
+  "factors": [
+    "momentum",
+    "high_proximity",
+    "short_term_reversal",
+    "vol_contraction",
+    "trend_persistence"
+  ],
+  "stocks": {
+    "MA": {
+      "momentum": 1.943,
+      "high_proximity": 2.002,
+      "short_term_reversal": -1.241,
+      "vol_contraction": 0.747,
+      "trend_persistence": 0.887
+    },
+    "V": {
+      "momentum": 1.953,
+      "high_proximity": 2.005,
+      "short_term_reversal": -1.478,
+      "vol_contraction": 0.049,
+      "trend_persistence": 0.484
+    },
+    "HD": {
+      "momentum": 1.143,
+      "high_proximity": 0.928,
+      "short_term_reversal": -0.077,
+      "vol_contraction": 1.728,
+      "trend_persistence": 2.151
+    },
+    "CRWD": {
+      "momentum": 1.453,
+      "high_proximity": 1.031,
+      "short_term_reversal": 1.541,
+      "vol_contraction": -1.849,
+      "trend_persistence": 1.125
+    },
+    "SBUX": {
+      "momentum": 1.353,
+      "high_proximity": 1.122,
+      "short_term_reversal": 0.53,
+      "vol_contraction": 0.664,
+      "trend_persistence": -0.515
+    },
+    "LMT": {
+      "momentum": 1.013,
+      "high_proximity": 0.622,
+      "short_term_reversal": -0.312,
+      "vol_contraction": 1.457,
+      "trend_persistence": 1.72
+    },
+    "TGT": {
+      "momentum": 1.863,
+      "high_proximity": -0.264,
+      "short_term_reversal": 2.078,
+      "vol_contraction": -1.426,
+      "trend_persistence": -0.312
+    },
+    "NET": {
+      "momentum": 1.035,
+      "high_proximity": 0.891,
+      "short_term_reversal": 2.682,
+      "vol_contraction": -1.619,
+      "trend_persistence": 0.941
+    },
+    "LLY": {
+      "momentum": 1.573,
+      "high_proximity": 0.744,
+      "short_term_reversal": -0.003,
+      "vol_contraction": 0.112,
+      "trend_persistence": -0.547
+    },
+    "AMGN": {
+      "momentum": 1.317,
+      "high_proximity": 1.009,
+      "short_term_reversal": -0.312,
+      "vol_contraction": 0.002,
+      "trend_persistence": 0.194
+    },
+    "AAPL": {
+      "momentum": 0.641,
+      "high_proximity": 1.699,
+      "short_term_reversal": -0.368,
+      "vol_contraction": 0.514,
+      "trend_persistence": 1.562
+    },
+    "SNOW": {
+      "momentum": 1.278,
+      "high_proximity": 0.382,
+      "short_term_reversal": 0.871,
+      "vol_contraction": -0.698,
+      "trend_persistence": 0.613
+    }
+  }
+}
