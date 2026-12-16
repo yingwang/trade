@@ -2643,6 +2643,26 @@
           "reject_reason": ""
         }
       ]
+    },
+    {
+      "date": "2026-12-16T18:22:08.958289",
+      "completed": true,
+      "stop_loss": true,
+      "trades": [
+        {
+          "time": "2026-12-16T18:22:08.902249",
+          "symbol": "NOW",
+          "side": "sell",
+          "qty": 21.0,
+          "requested_qty": 21.0,
+          "status": "filled",
+          "price": 74.76,
+          "signal_price": 74.75,
+          "order_id": "4dc842d4-91c0-4e66-a223-80ef854db2cf",
+          "client_order_id": "qts-stop-d798783bd56d09beef058f6c",
+          "purpose": "stop_loss"
+        }
+      ]
     }
   ],
   "entry_prices": {
@@ -2656,50 +2676,23 @@
     "META": 570.446923,
     "MU": 612.0,
     "NET": 278.253158,
-    "NOW": 90.57,
     "NVDA": 135.65,
     "ORCL": 103.01,
     "QCOM": 155.8,
     "UNH": 345.95
   },
   "daily_tracker": {
-    "trade_date": "2026-11-20",
-    "total_value_traded": 46141.460001,
+    "trade_date": "2026-12-16",
+    "total_value_traded": 1569.96,
     "total_realised_pnl": 0.0,
-    "orders_submitted": 14,
-    "orders_filled": 14,
+    "orders_submitted": 1,
+    "orders_filled": 1,
     "orders_rejected": 0,
     "processed_client_order_ids": [
-      "qts-reba-09195338660704c796ff99d0",
-      "qts-reba-4c1abf932ce6131631afbec2",
-      "qts-reba-5171e773d45929864fa42d6a",
-      "qts-reba-579668bb52fd23d4b555da51",
-      "qts-reba-69c99b2168d0c2681d541f73",
-      "qts-reba-6ba0d4c4f0e370e8b56dc5d7",
-      "qts-reba-6bbafbecdb8f8dc6728ff8bd",
-      "qts-reba-7ab0087d467875dfdb15c4ee",
-      "qts-reba-903035e915f91ed093c28c4a",
-      "qts-reba-a3d81b58e740aa874a05ee40",
-      "qts-reba-a789c4bdd70cd4805a78e9a9",
-      "qts-reba-f7feb4f22bbfe1b5fb704df1",
-      "qts-reba-fe3ed6a06159c262d4973b24",
-      "qts-stop-43133506e8eeb7becc8d7927"
+      "qts-stop-d798783bd56d09beef058f6c"
     ],
     "processed_fill_values": {
-      "qts-reba-09195338660704c796ff99d0": 5665.55,
-      "qts-reba-4c1abf932ce6131631afbec2": 3739.2000000000003,
-      "qts-reba-5171e773d45929864fa42d6a": 7956.849999999999,
-      "qts-reba-579668bb52fd23d4b555da51": 1947.48,
-      "qts-reba-69c99b2168d0c2681d541f73": 7415.809998999999,
-      "qts-reba-6ba0d4c4f0e370e8b56dc5d7": 1901.9699999999998,
-      "qts-reba-6bbafbecdb8f8dc6728ff8bd": 1352.4,
-      "qts-reba-7ab0087d467875dfdb15c4ee": 1836.0,
-      "qts-reba-903035e915f91ed093c28c4a": 1957.9699999999998,
-      "qts-reba-a3d81b58e740aa874a05ee40": 351.6,
-      "qts-reba-a789c4bdd70cd4805a78e9a9": 2347.38,
-      "qts-reba-f7feb4f22bbfe1b5fb704df1": 2577.35,
-      "qts-reba-fe3ed6a06159c262d4973b24": 5286.810002,
-      "qts-stop-43133506e8eeb7becc8d7927": 1805.0900000000001
+      "qts-stop-d798783bd56d09beef058f6c": 1569.96
     }
   },
   "stop_loss_attempts": {},
@@ -2976,7 +2969,8 @@
     "2026-12-03": 124062.6,
     "2026-12-04": 121730.34,
     "2026-12-11": 117538.6,
-    "2026-12-14": 117995.51
+    "2026-12-14": 117995.51,
+    "2026-12-16": 117850.96
   },
   "peak_equity": 125155.3,
   "entry_dates": {
@@ -2986,7 +2980,6 @@
     "INTU": "2026-11-20",
     "META": "2026-11-20",
     "NET": "2026-11-20",
-    "NOW": "2026-11-20",
     "NVDA": "2026-11-20",
     "ORCL": "2026-11-20",
     "QCOM": "2026-11-20",
@@ -2995,10 +2988,8 @@
   "equity_history_seeded_at": "2026-10-22T14:42:49.210742",
   "stop_exits": {
     "PANW": "2026-11-17",
-    "SNOW": "2026-11-20"
+    "SNOW": "2026-11-20",
+    "NOW": "2026-12-16"
   },
-  "last_session_run": "2026-12-14",
-  "missed_sessions": [
-    "2026-12-15"
-  ]
+  "last_session_run": "2026-12-16"
 }
