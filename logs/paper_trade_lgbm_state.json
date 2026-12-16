@@ -2997,5 +2997,8 @@
     "PANW": "2026-11-17",
     "SNOW": "2026-11-20"
   },
-  "last_session_run": "2026-12-14"
+  "last_session_run": "2026-12-14",
+  "missed_sessions": [
+    "2026-12-15"
+  ]
 }
