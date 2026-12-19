@@ -1,0 +1,212 @@
+{
+  "updated_at": "2026-12-06 10:46 EST",
+  "gross_pct": 100.0,
+  "total_invested_pct": 100.0,
+  "cash_pct": 0.0,
+  "account_equity_basis": 87181.17,
+  "candidates": 488,
+  "universe_size": 503,
+  "positions": [
+    {
+      "symbol": "ECHO",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 38,
+      "price": 90.59,
+      "score": 2.3521
+    },
+    {
+      "symbol": "CPT",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 35,
+      "price": 99.46,
+      "score": 1.9818
+    },
+    {
+      "symbol": "MU",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 4,
+      "price": 727.08,
+      "score": 1.9345
+    },
+    {
+      "symbol": "LITE",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 6,
+      "price": 577.87,
+      "score": 1.8788
+    },
+    {
+      "symbol": "WDC",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 11,
+      "price": 315.64,
+      "score": 1.7374
+    },
+    {
+      "symbol": "DELL",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 9,
+      "price": 355.17,
+      "score": 1.665
+    },
+    {
+      "symbol": "CIEN",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 12,
+      "price": 278.01,
+      "score": 1.5425
+    },
+    {
+      "symbol": "VLO",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 9,
+      "price": 356.38,
+      "score": 1.5403
+    },
+    {
+      "symbol": "FLEX",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 47,
+      "price": 73.98,
+      "score": 1.3885
+    },
+    {
+      "symbol": "DDOG",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 18,
+      "price": 186.54,
+      "score": 1.3604
+    },
+    {
+      "symbol": "VRT",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 18,
+      "price": 191.54,
+      "score": 1.2674
+    },
+    {
+      "symbol": "PSX",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 13,
+      "price": 251.83,
+      "score": 1.2325
+    },
+    {
+      "symbol": "CSCO",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 31,
+      "price": 109.46,
+      "score": 1.2239
+    },
+    {
+      "symbol": "GLW",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 30,
+      "price": 112.93,
+      "score": 1.2164
+    },
+    {
+      "symbol": "STX",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 6,
+      "price": 543.12,
+      "score": 1.2094
+    },
+    {
+      "symbol": "MPC",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 9,
+      "price": 376.21,
+      "score": 1.1652
+    },
+    {
+      "symbol": "HPE",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 75,
+      "price": 46.22,
+      "score": 1.1646
+    },
+    {
+      "symbol": "COHR",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 14,
+      "price": 244.3,
+      "score": 1.087
+    },
+    {
+      "symbol": "OKE",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 37,
+      "price": 92.16,
+      "score": 1.0857
+    },
+    {
+      "symbol": "MRNA",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 13,
+      "price": 253.34,
+      "score": 1.0643
+    },
+    {
+      "symbol": "INTC",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 59,
+      "price": 58.51,
+      "score": 0.9747
+    },
+    {
+      "symbol": "ALB",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 41,
+      "price": 84.76,
+      "score": 0.8919
+    },
+    {
+      "symbol": "TER",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 14,
+      "price": 235.6,
+      "score": 0.8372
+    },
+    {
+      "symbol": "DOW",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 118,
+      "price": 29.44,
+      "score": 0.8326
+    },
+    {
+      "symbol": "EOG",
+      "weight_pct": 4.0,
+      "dollars": 3487.0,
+      "shares": 23,
+      "price": 149.91,
+      "score": 1.1244
+    }
+  ],
+  "held_data_missing": []
+}

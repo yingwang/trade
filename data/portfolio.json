@@ -1,0 +1,106 @@
+{
+  "updated_at": "2026-12-18 20:00 EST",
+  "regime": "high_vol",
+  "total_invested_pct": 80.0,
+  "cash_pct": 20.0,
+  "account_equity_basis": 114319.93,
+  "positions": [
+    {
+      "symbol": "MA",
+      "weight_pct": 9.6,
+      "dollars": 10975.0,
+      "shares": 16,
+      "price": 654.8,
+      "score": 1.8193
+    },
+    {
+      "symbol": "V",
+      "weight_pct": 9.6,
+      "dollars": 10975.0,
+      "shares": 25,
+      "price": 428.21,
+      "score": 1.6636
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 8.97,
+      "dollars": 10254.0,
+      "shares": 40,
+      "price": 255.14,
+      "score": 1.2069
+    },
+    {
+      "symbol": "PANW",
+      "weight_pct": 8.61,
+      "dollars": 9842.0,
+      "shares": 20,
+      "price": 487.45,
+      "score": 1.1814
+    },
+    {
+      "symbol": "REGN",
+      "weight_pct": 8.17,
+      "dollars": 9337.0,
+      "shares": 9,
+      "price": 1029.9,
+      "score": 1.1502
+    },
+    {
+      "symbol": "AAPL",
+      "weight_pct": 5.81,
+      "dollars": 6639.0,
+      "shares": 19,
+      "price": 337.76,
+      "score": 0.9835
+    },
+    {
+      "symbol": "HD",
+      "weight_pct": 5.57,
+      "dollars": 6364.0,
+      "shares": 19,
+      "price": 332.2,
+      "score": 0.9665
+    },
+    {
+      "symbol": "SBUX",
+      "weight_pct": 4.75,
+      "dollars": 5433.0,
+      "shares": 51,
+      "price": 104.88,
+      "score": 0.909
+    },
+    {
+      "symbol": "LLY",
+      "weight_pct": 4.73,
+      "dollars": 5409.0,
+      "shares": 4,
+      "price": 1315.0,
+      "score": 0.9056
+    },
+    {
+      "symbol": "UPS",
+      "weight_pct": 4.73,
+      "dollars": 5409.0,
+      "shares": 49,
+      "price": 109.9,
+      "score": 0.8814
+    },
+    {
+      "symbol": "DUK",
+      "weight_pct": 4.73,
+      "dollars": 5409.0,
+      "shares": 43,
+      "price": 125.48,
+      "score": 0.8753
+    },
+    {
+      "symbol": "TGT",
+      "weight_pct": 4.73,
+      "dollars": 5409.0,
+      "shares": 32,
+      "price": 166.83,
+      "score": 0.7928
+    }
+  ],
+  "held_data_missing": []
+}

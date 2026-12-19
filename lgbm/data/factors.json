@@ -1,0 +1,109 @@
+{
+  "factors": [
+    "momentum",
+    "high_proximity",
+    "short_term_reversal",
+    "vol_contraction",
+    "trend_persistence"
+  ],
+  "stocks": {
+    "ZS": {
+      "momentum": -0.392,
+      "high_proximity": 1.056,
+      "short_term_reversal": 0.798,
+      "vol_contraction": 1.347,
+      "trend_persistence": 0.037
+    },
+    "META": {
+      "momentum": -0.294,
+      "high_proximity": 0.437,
+      "short_term_reversal": -1.857,
+      "vol_contraction": -0.01,
+      "trend_persistence": -0.844
+    },
+    "ORCL": {
+      "momentum": -1.843,
+      "high_proximity": -1.228,
+      "short_term_reversal": -1.719,
+      "vol_contraction": -0.691,
+      "trend_persistence": 0.582
+    },
+    "NET": {
+      "momentum": 1.023,
+      "high_proximity": 1.426,
+      "short_term_reversal": -0.272,
+      "vol_contraction": -0.561,
+      "trend_persistence": 0.887
+    },
+    "CAT": {
+      "momentum": -1.774,
+      "high_proximity": -1.895,
+      "short_term_reversal": -2.288,
+      "vol_contraction": -0.852,
+      "trend_persistence": -0.479
+    },
+    "QCOM": {
+      "momentum": -0.349,
+      "high_proximity": -0.134,
+      "short_term_reversal": -0.241,
+      "vol_contraction": -0.789,
+      "trend_persistence": -0.351
+    },
+    "DDOG": {
+      "momentum": -1.298,
+      "high_proximity": -0.094,
+      "short_term_reversal": -0.806,
+      "vol_contraction": -0.973,
+      "trend_persistence": 0.357
+    },
+    "CRWD": {
+      "momentum": 1.603,
+      "high_proximity": 0.921,
+      "short_term_reversal": 0.764,
+      "vol_contraction": 0.644,
+      "trend_persistence": 1.31
+    },
+    "NVDA": {
+      "momentum": -1.574,
+      "high_proximity": -0.717,
+      "short_term_reversal": -0.163,
+      "vol_contraction": -0.028,
+      "trend_persistence": -0.787
+    },
+    "AMD": {
+      "momentum": 1.61,
+      "high_proximity": 0.445,
+      "short_term_reversal": -1.813,
+      "vol_contraction": -0.291,
+      "trend_persistence": 0.478
+    },
+    "ON": {
+      "momentum": -0.113,
+      "high_proximity": -0.991,
+      "short_term_reversal": -0.738,
+      "vol_contraction": -1.111,
+      "trend_persistence": -0.131
+    },
+    "PANW": {
+      "momentum": 0.945,
+      "high_proximity": 1.63,
+      "short_term_reversal": 0.35,
+      "vol_contraction": 2.013,
+      "trend_persistence": 0.754
+    },
+    "INTC": {
+      "momentum": -1.65,
+      "high_proximity": -1.634,
+      "short_term_reversal": -0.173,
+      "vol_contraction": 0.839,
+      "trend_persistence": -1.111
+    },
+    "NXPI": {
+      "momentum": 0.576,
+      "high_proximity": 0.722,
+      "short_term_reversal": 0.012,
+      "vol_contraction": -1.422,
+      "trend_persistence": -0.803
+    }
+  }
+}

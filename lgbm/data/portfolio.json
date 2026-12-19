@@ -1,0 +1,123 @@
+{
+  "updated_at": "2026-12-18 20:01 EST",
+  "regime": "high_vol",
+  "strategy": "LightGBM",
+  "total_invested_pct": 49.6,
+  "cash_pct": 50.4,
+  "account_equity_basis": 136399.79,
+  "positions": [
+    {
+      "symbol": "ZS",
+      "weight_pct": 7.91,
+      "dollars": 10796.0,
+      "shares": 40,
+      "price": 268.91,
+      "score": 0.7959
+    },
+    {
+      "symbol": "META",
+      "weight_pct": 6.79,
+      "dollars": 9266.0,
+      "shares": 13,
+      "price": 703.8,
+      "score": 0.696
+    },
+    {
+      "symbol": "ORCL",
+      "weight_pct": 5.29,
+      "dollars": 7215.0,
+      "shares": 60,
+      "price": 120.01,
+      "score": 0.9888
+    },
+    {
+      "symbol": "NET",
+      "weight_pct": 5.11,
+      "dollars": 6974.0,
+      "shares": 19,
+      "price": 366.05,
+      "score": 0.9687
+    },
+    {
+      "symbol": "CAT",
+      "weight_pct": 4.81,
+      "dollars": 6564.0,
+      "shares": 11,
+      "price": 569.64,
+      "score": 0.8809
+    },
+    {
+      "symbol": "QCOM",
+      "weight_pct": 3.38,
+      "dollars": 4609.0,
+      "shares": 27,
+      "price": 168.01,
+      "score": 0.9384
+    },
+    {
+      "symbol": "DDOG",
+      "weight_pct": 3.35,
+      "dollars": 4575.0,
+      "shares": 22,
+      "price": 201.23,
+      "score": 0.9679
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 2.78,
+      "dollars": 3799.0,
+      "shares": 15,
+      "price": 241.1,
+      "score": 0.8562
+    },
+    {
+      "symbol": "NVDA",
+      "weight_pct": 2.17,
+      "dollars": 2965.0,
+      "shares": 21,
+      "price": 137.77,
+      "score": 0.8669
+    },
+    {
+      "symbol": "AMD",
+      "weight_pct": 2.01,
+      "dollars": 2741.0,
+      "shares": 5,
+      "price": 507.18,
+      "score": 0.9443
+    },
+    {
+      "symbol": "ON",
+      "weight_pct": 1.92,
+      "dollars": 2615.0,
+      "shares": 36,
+      "price": 70.8,
+      "score": 0.9395
+    },
+    {
+      "symbol": "PANW",
+      "weight_pct": 1.68,
+      "dollars": 2292.0,
+      "shares": 4,
+      "price": 465.99,
+      "score": 0.9271
+    },
+    {
+      "symbol": "INTC",
+      "weight_pct": 1.19,
+      "dollars": 1622.0,
+      "shares": 27,
+      "price": 58.59,
+      "score": 0.8781
+    },
+    {
+      "symbol": "NXPI",
+      "weight_pct": 1.19,
+      "dollars": 1622.0,
+      "shares": 5,
+      "price": 272.76,
+      "score": 0.8665
+    }
+  ],
+  "held_data_missing": []
+}
