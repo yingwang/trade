@@ -3020,5 +3020,8 @@
     "AMD": "2026-11-24",
     "PNC": "2026-12-11"
   },
-  "last_session_run": "2026-12-17"
+  "last_session_run": "2026-12-17",
+  "missed_sessions": [
+    "2026-12-18"
+  ]
 }
