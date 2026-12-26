@@ -1,0 +1,102 @@
+{
+  "factors": [
+    "momentum",
+    "high_proximity",
+    "short_term_reversal",
+    "vol_contraction",
+    "trend_persistence"
+  ],
+  "stocks": {
+    "MA": {
+      "momentum": 2.009,
+      "high_proximity": 1.915,
+      "short_term_reversal": -1.884,
+      "vol_contraction": 0.472,
+      "trend_persistence": -0.581
+    },
+    "PANW": {
+      "momentum": 2.231,
+      "high_proximity": 1.526,
+      "short_term_reversal": -1.256,
+      "vol_contraction": 1.977,
+      "trend_persistence": 0.101
+    },
+    "REGN": {
+      "momentum": 1.71,
+      "high_proximity": 1.082,
+      "short_term_reversal": 0.143,
+      "vol_contraction": 1.186,
+      "trend_persistence": 0.04
+    },
+    "V": {
+      "momentum": 2.049,
+      "high_proximity": 1.915,
+      "short_term_reversal": -1.536,
+      "vol_contraction": 0.504,
+      "trend_persistence": -1.376
+    },
+    "ZS": {
+      "momentum": 2.184,
+      "high_proximity": 1.298,
+      "short_term_reversal": -1.288,
+      "vol_contraction": 1.903,
+      "trend_persistence": 0.12
+    },
+    "CRWD": {
+      "momentum": 1.454,
+      "high_proximity": 1.17,
+      "short_term_reversal": -1.298,
+      "vol_contraction": 1.628,
+      "trend_persistence": 0.144
+    },
+    "AAPL": {
+      "momentum": 1.121,
+      "high_proximity": 1.341,
+      "short_term_reversal": -0.859,
+      "vol_contraction": -1.03,
+      "trend_persistence": 3.114
+    },
+    "UPS": {
+      "momentum": 1.044,
+      "high_proximity": 0.753,
+      "short_term_reversal": 0.428,
+      "vol_contraction": 1.158,
+      "trend_persistence": 1.127
+    },
+    "HD": {
+      "momentum": 1.139,
+      "high_proximity": 0.457,
+      "short_term_reversal": 0.733,
+      "vol_contraction": 0.593,
+      "trend_persistence": 0.272
+    },
+    "TGT": {
+      "momentum": 2.26,
+      "high_proximity": -1.28,
+      "short_term_reversal": 2.36,
+      "vol_contraction": -0.826,
+      "trend_persistence": -1.258
+    },
+    "COP": {
+      "momentum": 1.108,
+      "high_proximity": 0.555,
+      "short_term_reversal": -0.186,
+      "vol_contraction": 0.629,
+      "trend_persistence": 0.797
+    },
+    "NET": {
+      "momentum": 1.299,
+      "high_proximity": 1.512,
+      "short_term_reversal": -1.431,
+      "vol_contraction": -0.674,
+      "trend_persistence": 0.62
+    },
+    "DUK": {
+      "momentum": 1.001,
+      "high_proximity": 0.843,
+      "short_term_reversal": 0.256,
+      "vol_contraction": -0.565,
+      "trend_persistence": 0.703
+    }
+  }
+}

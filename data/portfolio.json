@@ -1,0 +1,114 @@
+{
+  "updated_at": "2026-12-25 20:59 EST",
+  "regime": "normal",
+  "total_invested_pct": 91.3,
+  "cash_pct": 8.7,
+  "account_equity_basis": 116229.64,
+  "positions": [
+    {
+      "symbol": "MA",
+      "weight_pct": 10.79,
+      "dollars": 12545.0,
+      "shares": 18,
+      "price": 685.49,
+      "score": 1.188
+    },
+    {
+      "symbol": "PANW",
+      "weight_pct": 10.66,
+      "dollars": 12392.0,
+      "shares": 24,
+      "price": 500.95,
+      "score": 1.503
+    },
+    {
+      "symbol": "REGN",
+      "weight_pct": 10.66,
+      "dollars": 12385.0,
+      "shares": 11,
+      "price": 1049.51,
+      "score": 1.2081
+    },
+    {
+      "symbol": "V",
+      "weight_pct": 10.59,
+      "dollars": 12304.0,
+      "shares": 27,
+      "price": 447.41,
+      "score": 1.1665
+    },
+    {
+      "symbol": "ZS",
+      "weight_pct": 9.8,
+      "dollars": 11389.0,
+      "shares": 39,
+      "price": 289.42,
+      "score": 1.4253
+    },
+    {
+      "symbol": "CRWD",
+      "weight_pct": 8.71,
+      "dollars": 10126.0,
+      "shares": 38,
+      "price": 259.64,
+      "score": 1.0082
+    },
+    {
+      "symbol": "AAPL",
+      "weight_pct": 5.85,
+      "dollars": 6795.0,
+      "shares": 19,
+      "price": 345.67,
+      "score": 0.9509
+    },
+    {
+      "symbol": "UPS",
+      "weight_pct": 5.61,
+      "dollars": 6526.0,
+      "shares": 56,
+      "price": 115.13,
+      "score": 0.944
+    },
+    {
+      "symbol": "HD",
+      "weight_pct": 5.43,
+      "dollars": 6316.0,
+      "shares": 19,
+      "price": 332.4,
+      "score": 0.8208
+    },
+    {
+      "symbol": "TGT",
+      "weight_pct": 4.73,
+      "dollars": 5503.0,
+      "shares": 34,
+      "price": 157.95,
+      "score": 0.9015
+    },
+    {
+      "symbol": "COP",
+      "weight_pct": 3.95,
+      "dollars": 4597.0,
+      "shares": 33,
+      "price": 136.24,
+      "score": 0.789
+    },
+    {
+      "symbol": "NET",
+      "weight_pct": 3.95,
+      "dollars": 4597.0,
+      "shares": 11,
+      "price": 396.92,
+      "score": 0.8033
+    },
+    {
+      "symbol": "DUK",
+      "weight_pct": 0.53,
+      "dollars": 617.0,
+      "shares": 4,
+      "price": 129.14,
+      "score": 0.7084
+    }
+  ],
+  "held_data_missing": []
+}

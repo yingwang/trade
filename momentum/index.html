@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Momentum Book Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <nav class="strategy-nav">
+    <a href="../">&larr; Multi-Factor <span class="badge badge-role">Candidate</span></a>
+    <a href="../lgbm/">LightGBM <span class="badge badge-role">Research</span></a>
+    <span class="strategy-nav-current">Momentum Book <span class="badge badge-role">Candidate</span></span>
+    <a href="../earnings/">Earnings Book <span class="badge badge-role">Archived</span></a>
+  </nav>
+
+  <header>
+    <h1>Momentum Book <span class="badge badge-role">Candidate</span></h1>
+    <p class="subtitle">动量册 · SPMO（标普 500 动量 ETF）固定约 1.3 倍保证金长期持有 · 毛敞口偏离目标超过 ±0.10 或每季第一个交易日才对齐 · 不择时、不止损、不设回撤闸门 · 2026-12 起接手原财报册的模拟账户</p>
+    <p id="last-update" class="meta"></p>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="tab-performance">Performance / 业绩</button>
+    <button class="tab" data-tab="tab-positions">Positions / 持仓</button>
+    <button class="tab" data-tab="tab-trades">Trades / 交易</button>
+  </nav>
+
+  <main>
+    <div id="tab-performance" class="tab-content active">
+      <section id="book-status">
+        <h2>Book Now / 当前敞口</h2>
+        <div id="status-cards" class="cards"></div>
+        <p id="status-note" class="meta"></p>
+      </section>
+
+      <section id="actual-performance">
+        <h2>Paper Performance / 模拟盘业绩（自切换日起）</h2>
+        <p class="meta" style="margin-bottom:12px">The account against SPY and against the backtest's paper basis started the same day (split-adjusted closes without dividends, as Alpaca's paper account credits none; 1.3x with the band and the quarterly alignment, 10 bp a side; margin interest as noted below). 实盘只与纸面口径比较。</p>
+        <p id="interest-note" class="meta" style="margin-bottom:12px"></p>
+        <div id="actual-metrics" class="cards"></div>
+        <div id="actual-chart" class="chart"></div>
+        <p id="actual-empty" class="empty" style="display:none">The momentum book has not traded yet: its record starts with its first fill. / 动量册尚未成交，记录从第一笔成交那天开始。</p>
+      </section>
+
+      <section id="prior-performance" style="display:none">
+        <h2>Before the Switch / 切换之前：财报册时期（不计入动量册）</h2>
+        <p id="prior-note" class="meta" style="margin-bottom:12px"></p>
+        <div id="prior-metrics" class="cards"></div>
+        <div id="prior-chart" class="chart chart-small"></div>
+      </section>
+
+      <section id="performance">
+        <h2>Backtest / 回测</h2>
+        <p id="backtest-note" class="meta" style="margin-bottom:12px"></p>
+        <div class="table-wrap">
+          <table id="backtest-table">
+            <thead>
+              <tr><th>Series / 序列</th><th>Basis / 口径</th><th>Total</th><th>CAGR</th><th>Volatility</th><th>Sharpe</th><th>Max DD</th><th>Calmar</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="equity-chart" class="chart"></div>
+        <div id="drawdown-chart" class="chart chart-small"></div>
+        <div id="gross-chart" class="chart chart-small"></div>
+      </section>
+    </div>
+
+    <div id="tab-positions" class="tab-content">
+      <section id="live-positions-section">
+        <h2>Paper Positions / 模拟盘持仓</h2>
+        <div id="live-account-info" class="info-bar"></div>
+        <div class="table-wrap">
+          <table id="live-positions-table">
+            <thead>
+              <tr>
+                <th>Asset</th><th>Price</th><th>Qty</th><th>Market Value</th><th>Avg Entry</th>
+                <th>Today's P/L (%)</th><th>Today's P/L ($)</th><th>Total P/L (%)</th><th>Total P/L ($)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div id="tab-trades" class="tab-content">
+      <section id="trades">
+        <h2>Trade History / 交易记录（自切换日起）</h2>
+        <p class="meta" style="margin-bottom:12px">Most recent first / 最新交易在上方。财报册时期的成交见<a href="../earnings/">财报册存档页</a>。</p>
+        <div id="trade-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>Data updated daily after US market close. Not financial advice.<br>
+    数据每日美股收盘后更新，仅供研究参考。</p>
+  </footer>
+
+  <script>
+    const DARK = {
+      paper_bgcolor: '#1a1a2e', plot_bgcolor: '#1a1a2e', font: { color: '#e0e0e0' },
+    };
+    const pct = (v, d = 1) => v == null ? 'N/A' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`;
+    const money = v => v == null ? 'N/A' : `$${Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+    const card = (label, value, cls) => `<div class="card"><div class="card-value ${cls ?? (String(value).startsWith('-') ? 'negative' : 'positive')}">${value}</div><div class="card-label">${label}</div></div>`;
+    function symLink(symbol) {
+      return `<a href="https://finance.yahoo.com/quote/${symbol}" target="_blank" rel="noopener">${symbol}</a>`;
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+        window.dispatchEvent(new Event('resize'));
+      });
+    });
+
+    Promise.all([
+      fetch('data/portfolio.json').then(r => r.json()),
+      fetch('data/backtest.json').then(r => r.json()),
+      fetch('data/trades.json').then(r => r.json()),
+    ]).then(([portfolio, backtest, trades]) => {
+      renderStatus(portfolio);
+      renderActual(trades, backtest);
+      renderPrior(trades);
+      renderBacktest(backtest);
+      renderPositions(trades);
+      renderTrades(trades);
+    }).catch(err => {
+      document.querySelector('main').innerHTML =
+        `<p class="error">Failed to load data (generated nightly by generate_site_momentum.py on Actions).<br>${err}</p>`;
+    });
+
+    function curveStats(hist, annualRf) {
+      const start = hist[0].equity, end = hist[hist.length - 1].equity;
+      const rets = [];
+      for (let i = 1; i < hist.length; i++) rets.push(hist[i].equity / hist[i - 1].equity - 1);
+      const avg = rets.reduce((a, b) => a + b, 0) / Math.max(rets.length, 1);
+      const sd = Math.sqrt(rets.reduce((a, b) => a + (b - avg) ** 2, 0) / Math.max(rets.length, 1));
+      const dailyRf = Math.pow(1 + (annualRf ?? 0), 1 / 252) - 1;
+      let peak = 0, maxDD = 0;
+      hist.forEach(d => { peak = Math.max(peak, d.equity); maxDD = Math.min(maxDD, d.equity / peak - 1); });
+      return {
+        ret: end / start - 1, pl: end - start, end, maxDD, days: hist.length,
+        sharpe: sd > 0 && rets.length > 1 ? ((avg - dailyRf) / sd * Math.sqrt(252)).toFixed(2) : 'N/A',
+      };
+    }
+
+    function renderStatus(p) {
+      document.getElementById('last-update').textContent = `Last update: ${p.updated_at}`;
+      const g = p.gross;
+      const cls = p.in_band === false ? 'negative' : 'positive';
+      const loan = p.long_value - p.equity;
+      document.getElementById('status-cards').innerHTML = [
+        card('Gross exposure / 毛敞口', g == null ? 'N/A' : `${g.toFixed(3)}x`, cls),
+        card('Target · band / 目标与带', `${p.gross_target.toFixed(2)}x · ${p.band[0].toFixed(2)}–${p.band[1].toFixed(2)}`, 'positive'),
+        card('Equity / 净值', money(p.equity), 'positive'),
+        card(`${p.symbol} shares / 目标股数`, `${p.etf_shares ?? 0} / ${p.target_shares ?? '—'}`, 'positive'),
+        card('Margin loan / 保证金借款', loan > 0 ? money(loan) : '$0', loan > 0 ? 'negative' : 'positive'),
+        card('Next alignment / 下次季度对齐', p.next_quarterly_alignment ?? '—', 'positive'),
+      ].join('');
+      const notes = [];
+      if (p.holdings_outside_book && p.holdings_outside_book.length) {
+        notes.push(`Holdings outside the book (sold on the next in-session run): ${p.holdings_outside_book.join(', ')}. 账户里还有动量册以外的持仓，下一次盘中运行会全部卖出。`);
+      }
+      if (p.in_band === false) notes.push('Gross exposure is outside the band: the next in-session run rebalances. 毛敞口已出带，下一次盘中运行会对齐。');
+      notes.push(`Last rebalance: ${p.last_rebalance ?? '—'}; book start: ${p.book_start ?? 'not yet traded / 尚未成交'}; multiplier ${p.multiplier ?? '?'}, Reg-T buying power ${money(p.regt_buying_power)}.`);
+      document.getElementById('status-note').textContent = notes.join(' ');
+    }
+
+    function interestNote(data, backtest) {
+      const p = backtest.params || {};
+      const basis = p.paper_interest || { status: 'unverified', rate: p.paper_margin_annual_rate ?? p.margin_annual_rate };
+      const rate = `${((basis.rate ?? 0) * 100).toFixed(1)}%/${p.margin_day_count ?? 360}`;
+      const income = data.income || {};
+      const ref = backtest.live_reference || {};
+      const notes = {
+        configured: `Margin interest on the paper basis: ${rate}, set in config_momentum.yaml. 纸面口径的保证金利率按配置取 ${rate}。`,
+        charged: `Alpaca has posted margin interest on this account (${money(-(income.interest_total ?? 0))} since ${income.since}); the paper basis charges the published ${rate}`
+          + (ref.interest_charged != null ? `, ${money(ref.interest_charged)} over the reference's span` : '')
+          + `. 账户已有利息记录，纸面口径按公布利率 ${rate} 计息。`,
+        not_charged: `No margin interest posted through ${basis.checked_through} (Alpaca posts it monthly): the paper account does not charge it, so the paper basis charges none. 账户过了月末仍无利息记录，纸面口径不计息。`,
+        unverified: `Interest assumption unverified / 利息假设未经核实: the paper basis charges ${rate} on its loan until the account's first month-end posting shows whether Alpaca's paper account charges margin interest at all; if it does not, the reference is understated by about 2 points a year. 首个月末之后按账户实际记录改定。`,
+      };
+      let text = notes[basis.status] || notes.unverified;
+      if (income.fetched) {
+        text += ` Dividends posted since the start / 自起点以来入账股息: ${money(income.dividend_total ?? 0)} (${(income.dividends || []).length}).`;
+      }
+      document.getElementById('interest-note').textContent = text;
+    }
+
+    function renderActual(data, backtest) {
+      interestNote(data, backtest);
+      const hist = (data.portfolio_history || []).filter(d => d.equity != null);
+      if (hist.length < 2) {
+        document.getElementById('actual-empty').style.display = 'block';
+        return;
+      }
+      const s = curveStats(hist, data.annual_risk_free_rate);
+      const traces = [{ x: hist.map(d => d.date), y: hist.map(d => d.equity), name: 'Momentum book (paper account)', line: { color: '#66bb6a', width: 2 } }];
+      const cards = [
+        card('Total P&L', `${s.pl >= 0 ? '+' : '-'}$${Math.abs(s.pl).toFixed(0)}`),
+        card('Return', pct(s.ret)),
+        card('Sharpe', s.sharpe),
+        card('Max Drawdown', pct(s.maxDD)),
+        card('Trading Days', s.days, 'positive'),
+      ];
+      const ref = backtest.live_reference;
+      if (ref && ref.dates && ref.dates.length > 1) {
+        traces.push({ x: ref.dates, y: ref.equity, name: 'Backtest, paper basis / 纸面口径回测', line: { color: '#4fc3f7', width: 2, dash: 'dash' } });
+        cards.push(card('vs paper backtest', pct(s.ret - (ref.equity[ref.equity.length - 1] / ref.equity[0] - 1))));
+      }
+      if (data.spy_history && data.spy_history.length) {
+        traces.push({ x: data.spy_history.map(d => d.date), y: data.spy_history.map(d => d.equity), name: 'SPY', line: { color: '#ff9800', width: 2, dash: 'dot' } });
+        const spy = data.spy_history;
+        cards.push(card('vs SPY', pct(s.ret - (spy[spy.length - 1].equity / spy[0].equity - 1))));
+      }
+      document.getElementById('actual-metrics').innerHTML = cards.join('');
+      Plotly.newPlot('actual-chart', traces, {
+        ...DARK, xaxis: { gridcolor: '#333' },
+        yaxis: { title: 'Equity ($)', gridcolor: '#333', tickformat: '$,.0f' },
+        margin: { l: 80, r: 20, t: 10, b: 40 }, legend: { x: 0.02, y: 0.98, bgcolor: 'rgba(0,0,0,0.5)' },
+      }, { responsive: true });
+    }
+
+    function renderPrior(data) {
+      const prior = data.prior || {};
+      const hist = (prior.portfolio_history || []).filter(d => d.equity != null);
+      if (hist.length < 2) return;
+      document.getElementById('prior-performance').style.display = 'block';
+      const s = curveStats(hist, data.annual_risk_free_rate);
+      const until = data.book_start ? `the close before ${data.book_start}` : 'today (the momentum book has not traded yet)';
+      document.getElementById('prior-note').textContent =
+        `The same Alpaca account traded the ${prior.book ?? 'earnings'} book from ${prior.since ?? hist[0].date} to ${until}. Shown for the record only; it is not the momentum book's performance. 同一个账户此前由财报册交易，这一段只作记录，不计入动量册业绩。`;
+      document.getElementById('prior-metrics').innerHTML = [
+        card('Return (earnings book)', pct(s.ret)),
+        card('Max Drawdown', pct(s.maxDD)),
+        card('Trading Days', s.days, 'positive'),
+        card('End equity', money(s.end), 'positive'),
+      ].join('');
+      const traces = [{ x: hist.map(d => d.date), y: hist.map(d => d.equity), name: 'Earnings book (prior)', line: { color: '#9e9e9e', width: 2 } }];
+      if (prior.spy_history && prior.spy_history.length) {
+        traces.push({ x: prior.spy_history.map(d => d.date), y: prior.spy_history.map(d => d.equity), name: 'SPY', line: { color: '#ff9800', width: 1.5, dash: 'dot' } });
+      }
+      Plotly.newPlot('prior-chart', traces, {
+        ...DARK, xaxis: { gridcolor: '#333' },
+        yaxis: { title: 'Equity ($)', gridcolor: '#333', tickformat: '$,.0f' },
+        margin: { l: 80, r: 20, t: 10, b: 40 }, legend: { x: 0.02, y: 0.98, bgcolor: 'rgba(0,0,0,0.5)' },
+      }, { responsive: true });
+    }
+
+    function renderBacktest(b) {
+      const p = b.params;
+      document.getElementById('backtest-note').textContent =
+        `${p.symbol} at ${p.gross_target}x of equity, rebalanced to the target when the gross exposure leaves ±${p.rebalance_band} or on the first session of a quarter, from ${b.dates[0]}; ${p.cost_bps_each_way} bp a side (commission and slippage). `
+        + `Margin interest on the loan: economic basis ${(p.margin_annual_rate * 100).toFixed(1)}%/${p.margin_day_count} throughout, a fixed rate also through the near-zero rates of 2015–2021, which understates those years; `
+        + `paper basis ${((p.paper_margin_annual_rate ?? p.margin_annual_rate) * 100).toFixed(1)}%/${p.margin_day_count}${(p.paper_interest || {}).verified ? '' : ' (unverified / 未经核实)'}. `
+        + '保证金利息：含息口径全程按固定利率，2015–2021 年低利率时期因此偏低；纸面口径的利率见上方说明。 '
+        + 'Two bases: paper = closes adjusted for splits only (Alpaca\'s paper account credits no dividends; the live record is compared with this one), economic = dividends reinvested. '
+        + '纸面口径不含股息（Alpaca 纸面账户不发股息，实盘只与它比较）；含息口径把股息再投入。'
+        + ` The drawdown is large by design: SPMO at 1.5x fell about 44% from its peak since 2016; 1.3x falls less, in the same places. 回撤风险大，这是不择时的代价。`;
+      const rows = [
+        ['lev_paper', `${p.symbol} ${p.gross_target}x (the book)`, 'paper / 纸面'],
+        ['lev_econ', `${p.symbol} ${p.gross_target}x (the book)`, 'economic / 含息'],
+        ['etf_paper', `${p.symbol} 1x`, 'paper / 纸面'],
+        ['etf_econ', `${p.symbol} 1x`, 'economic / 含息'],
+        ['spy_paper', 'SPY 1x', 'paper / 纸面'],
+        ['spy_econ', 'SPY 1x', 'economic / 含息'],
+      ];
+      const tbody = document.querySelector('#backtest-table tbody');
+      rows.forEach(([key, label, basis]) => {
+        const m = b.metrics[key] || {};
+        tbody.innerHTML += `<tr><td>${label}</td><td>${basis}</td><td>${pct(m.total_return, 0)}</td><td>${pct(m.cagr)}</td>
+          <td>${m.volatility == null ? 'N/A' : (m.volatility * 100).toFixed(1) + '%'}</td><td>${m.sharpe == null ? 'N/A' : m.sharpe.toFixed(2)}</td>
+          <td class="negative">${pct(m.max_drawdown)}</td><td>${m.calmar == null ? 'N/A' : m.calmar.toFixed(2)}</td></tr>`;
+      });
+      const style = {
+        lev_paper: { name: `${p.symbol} ${p.gross_target}x paper / 纸面`, line: { color: '#4fc3f7', width: 2 } },
+        lev_econ: { name: `${p.symbol} ${p.gross_target}x economic / 含息`, line: { color: '#66bb6a', width: 2 } },
+        etf_paper: { name: `${p.symbol} 1x paper`, line: { color: '#ab47bc', width: 1.5, dash: 'dash' }, visible: 'legendonly' },
+        etf_econ: { name: `${p.symbol} 1x economic`, line: { color: '#ab47bc', width: 1.5 } },
+        spy_paper: { name: 'SPY 1x paper', line: { color: '#ff9800', width: 1.5, dash: 'dash' }, visible: 'legendonly' },
+        spy_econ: { name: 'SPY 1x economic', line: { color: '#ff9800', width: 1.5, dash: 'dot' } },
+      };
+      Plotly.newPlot('equity-chart', Object.entries(style).map(([key, st]) => ({ x: b.dates, y: b.series[key], ...st })), {
+        ...DARK, title: 'Backtest equity (log scale) / 回测净值（对数坐标）',
+        xaxis: { rangeslider: { visible: true }, gridcolor: '#333' },
+        yaxis: { type: 'log', title: 'Value ($)', gridcolor: '#333', tickformat: '$,.0f' },
+        legend: { x: 0.01, y: 0.99, bgcolor: 'rgba(0,0,0,0.5)' }, margin: { l: 80, r: 20, t: 40, b: 40 },
+      }, { responsive: true });
+      Plotly.newPlot('drawdown-chart', [
+        { x: b.dates, y: b.drawdown.lev_paper, name: 'paper / 纸面', fill: 'tozeroy', fillcolor: 'rgba(79,195,247,0.2)', line: { color: '#4fc3f7', width: 1 } },
+        { x: b.dates, y: b.drawdown.lev_econ, name: 'economic / 含息', line: { color: '#66bb6a', width: 1 } },
+      ], {
+        ...DARK, title: `Drawdown of the ${p.gross_target}x book / 回撤`,
+        xaxis: { gridcolor: '#333' }, yaxis: { gridcolor: '#333', tickformat: '.0%' },
+        margin: { l: 80, r: 20, t: 40, b: 30 }, legend: { x: 0.01, y: 0.05 },
+      }, { responsive: true });
+      Plotly.newPlot('gross-chart', [
+        { x: b.dates, y: b.gross, name: 'gross', line: { color: '#4fc3f7', width: 1 } },
+      ], {
+        ...DARK, title: `Gross exposure between rebalances (paper basis; ${b.rebalances.lev_paper} trades) / 毛敞口`,
+        xaxis: { gridcolor: '#333' },
+        yaxis: { gridcolor: '#333', range: [p.gross_target - 2 * p.rebalance_band, p.gross_target + 2 * p.rebalance_band] },
+        shapes: [p.gross_target - p.rebalance_band, p.gross_target + p.rebalance_band].map(y => ({
+          type: 'line', xref: 'paper', x0: 0, x1: 1, y0: y, y1: y, line: { color: '#888', dash: 'dot', width: 1 },
+        })),
+        margin: { l: 80, r: 20, t: 40, b: 30 }, showlegend: false,
+      }, { responsive: true });
+    }
+
+    function renderPositions(data) {
+      const acct = data.account || {};
+      document.getElementById('live-account-info').innerHTML = `
+        <span class="stat">Equity: ${money(acct.equity)}</span>
+        <span class="stat">Cash: ${money(acct.cash)}</span>
+        <span class="stat">Buying Power: ${money(acct.buying_power)}</span>
+        <span class="stat">Reg-T Buying Power: ${money(acct.regt_buying_power)}</span>`;
+      const tbody = document.querySelector('#live-positions-table tbody');
+      (data.positions || []).forEach(p => {
+        const todayCls = (p.today_pl ?? 0) >= 0 ? 'positive' : 'negative';
+        const totalCls = (p.total_pl ?? 0) >= 0 ? 'positive' : 'negative';
+        tbody.innerHTML += `<tr>
+          <td class="symbol">${symLink(p.symbol)}</td>
+          <td>$${(p.current_price ?? 0).toFixed(2)}</td>
+          <td>${p.qty ?? 0}</td>
+          <td>${money(p.market_value)}</td>
+          <td>$${(p.avg_entry_price ?? 0).toFixed(2)}</td>
+          <td class="${todayCls}">${(p.today_pl_pct ?? 0).toFixed(2)}%</td>
+          <td class="${todayCls}">${(p.today_pl ?? 0) >= 0 ? '' : '-'}$${Math.abs(p.today_pl ?? 0).toFixed(2)}</td>
+          <td class="${totalCls}">${(p.total_pl_pct ?? 0).toFixed(2)}%</td>
+          <td class="${totalCls}">${(p.total_pl ?? 0) >= 0 ? '+' : '-'}$${Math.abs(p.total_pl ?? 0).toFixed(2)}</td>
+        </tr>`;
+      });
+    }
+
+    function renderTrades(data) {
+      const container = document.getElementById('trade-list');
+      if (!data.rebalances || !data.rebalances.length) {
+        container.innerHTML = '<p class="empty">No trades yet. / 尚无成交。</p>';
+        return;
+      }
+      [...data.rebalances].sort((a, b) => b.date.localeCompare(a.date)).forEach((reb, i) => {
+        const section = document.createElement('details');
+        section.className = 'trade-group';
+        if (i === 0) section.setAttribute('open', '');
+        const buys = reb.trades.filter(t => t.side === 'buy').length;
+        const sells = reb.trades.filter(t => t.side === 'sell').length;
+        section.innerHTML = `<summary>${reb.date} — ${sells} sells, ${buys} buys</summary>
+          <table class="trade-table">
+            <thead><tr><th>Side</th><th>Symbol</th><th>Qty</th><th>Price</th><th>Value</th></tr></thead>
+            <tbody>${reb.trades.map(t => `<tr class="${t.side}">
+              <td>${t.side.toUpperCase()}</td><td class="symbol">${symLink(t.symbol)}</td><td>${t.quantity}</td>
+              <td>$${(t.price || 0).toFixed(2)}</td><td>${money((t.price || 0) * (t.quantity || 0))}</td>
+            </tr>`).join('')}</tbody>
+          </table>`;
+        container.appendChild(section);
+      });
+    }
+  </script>
+</body>
+</html>

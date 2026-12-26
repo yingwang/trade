@@ -1,0 +1,131 @@
+{
+  "updated_at": "2026-12-25 21:00 EST",
+  "regime": "normal",
+  "strategy": "LightGBM",
+  "total_invested_pct": 42.7,
+  "cash_pct": 57.3,
+  "account_equity_basis": 136516.14,
+  "positions": [
+    {
+      "symbol": "ZS",
+      "weight_pct": 7.83,
+      "dollars": 10696.0,
+      "shares": 36,
+      "price": 289.42,
+      "score": 0.8051
+    },
+    {
+      "symbol": "META",
+      "weight_pct": 5.77,
+      "dollars": 7883.0,
+      "shares": 10,
+      "price": 736.89,
+      "score": 0.8034
+    },
+    {
+      "symbol": "UNH",
+      "weight_pct": 4.99,
+      "dollars": 6815.0,
+      "shares": 19,
+      "price": 350.35,
+      "score": 0.4191
+    },
+    {
+      "symbol": "ORCL",
+      "weight_pct": 4.49,
+      "dollars": 6136.0,
+      "shares": 51,
+      "price": 120.04,
+      "score": 0.968
+    },
+    {
+      "symbol": "KLAC",
+      "weight_pct": 2.71,
+      "dollars": 3704.0,
+      "shares": 26,
+      "price": 138.6,
+      "score": 0.941
+    },
+    {
+      "symbol": "LRCX",
+      "weight_pct": 2.39,
+      "dollars": 3260.0,
+      "shares": 18,
+      "price": 179.05,
+      "score": 0.9422
+    },
+    {
+      "symbol": "AMAT",
+      "weight_pct": 2.36,
+      "dollars": 3220.0,
+      "shares": 10,
+      "price": 297.52,
+      "score": 0.9422
+    },
+    {
+      "symbol": "INTC",
+      "weight_pct": 2.33,
+      "dollars": 3187.0,
+      "shares": 55,
+      "price": 57.07,
+      "score": 0.9415
+    },
+    {
+      "symbol": "PANW",
+      "weight_pct": 2.33,
+      "dollars": 3174.0,
+      "shares": 6,
+      "price": 500.95,
+      "score": 0.9737
+    },
+    {
+      "symbol": "AVGO",
+      "weight_pct": 1.7,
+      "dollars": 2325.0,
+      "shares": 5,
+      "price": 398.38,
+      "score": 0.9618
+    },
+    {
+      "symbol": "NVDA",
+      "weight_pct": 1.47,
+      "dollars": 2008.0,
+      "shares": 14,
+      "price": 141.83,
+      "score": 0.9457
+    },
+    {
+      "symbol": "ADI",
+      "weight_pct": 1.31,
+      "dollars": 1788.0,
+      "shares": 4,
+      "price": 359.32,
+      "score": 0.8632
+    },
+    {
+      "symbol": "AMD",
+      "weight_pct": 0.99,
+      "dollars": 1346.0,
+      "shares": 2,
+      "price": 481.1,
+      "score": 0.8927
+    },
+    {
+      "symbol": "DDOG",
+      "weight_pct": 0.99,
+      "dollars": 1346.0,
+      "shares": 6,
+      "price": 196.83,
+      "score": 0.9062
+    },
+    {
+      "symbol": "QCOM",
+      "weight_pct": 0.99,
+      "dollars": 1346.0,
+      "shares": 8,
+      "price": 164.86,
+      "score": 0.8946
+    }
+  ],
+  "held_data_missing": []
+}
