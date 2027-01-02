@@ -1,0 +1,147 @@
+{
+  "updated_at": "2027-01-01 21:26 EST",
+  "regime": "normal",
+  "strategy": "LightGBM",
+  "total_invested_pct": 49.3,
+  "cash_pct": 50.7,
+  "account_equity_basis": 135617.27,
+  "positions": [
+    {
+      "symbol": "ZS",
+      "weight_pct": 7.55,
+      "dollars": 10241.0,
+      "shares": 34,
+      "price": 301.12,
+      "score": 0.8599
+    },
+    {
+      "symbol": "META",
+      "weight_pct": 5.1,
+      "dollars": 6922.0,
+      "shares": 9,
+      "price": 703.13,
+      "score": 0.6144
+    },
+    {
+      "symbol": "ORCL",
+      "weight_pct": 4.68,
+      "dollars": 6341.0,
+      "shares": 57,
+      "price": 111.04,
+      "score": 0.9725
+    },
+    {
+      "symbol": "UNH",
+      "weight_pct": 4.62,
+      "dollars": 6267.0,
+      "shares": 17,
+      "price": 350.1,
+      "score": 0.4191
+    },
+    {
+      "symbol": "LLY",
+      "weight_pct": 4.38,
+      "dollars": 5937.0,
+      "shares": 4,
+      "price": 1326.73,
+      "score": 0.3047
+    },
+    {
+      "symbol": "NET",
+      "weight_pct": 4.27,
+      "dollars": 5794.0,
+      "shares": 14,
+      "price": 410.41,
+      "score": 0.9097
+    },
+    {
+      "symbol": "MPWR",
+      "weight_pct": 3.65,
+      "dollars": 4953.0,
+      "shares": 3,
+      "price": 1383.47,
+      "score": 0.7482
+    },
+    {
+      "symbol": "GOOGL",
+      "weight_pct": 3.41,
+      "dollars": 4625.0,
+      "shares": 16,
+      "price": 281.25,
+      "score": 0.9358
+    },
+    {
+      "symbol": "MU",
+      "weight_pct": 2.15,
+      "dollars": 2917.0,
+      "shares": 4,
+      "price": 680.03,
+      "score": 0.9778
+    },
+    {
+      "symbol": "AMD",
+      "weight_pct": 1.89,
+      "dollars": 2559.0,
+      "shares": 5,
+      "price": 466.37,
+      "score": 0.9647
+    },
+    {
+      "symbol": "ADI",
+      "weight_pct": 1.71,
+      "dollars": 2322.0,
+      "shares": 6,
+      "price": 350.52,
+      "score": 0.9397
+    },
+    {
+      "symbol": "AVGO",
+      "weight_pct": 1.55,
+      "dollars": 2108.0,
+      "shares": 5,
+      "price": 386.85,
+      "score": 0.9483
+    },
+    {
+      "symbol": "DDOG",
+      "weight_pct": 0.98,
+      "dollars": 1322.0,
+      "shares": 6,
+      "price": 200.73,
+      "score": 0.9197
+    },
+    {
+      "symbol": "MRVL",
+      "weight_pct": 0.84,
+      "dollars": 1144.0,
+      "shares": 7,
+      "price": 155.54,
+      "score": 0.8824
+    },
+    {
+      "symbol": "NOW",
+      "weight_pct": 0.84,
+      "dollars": 1144.0,
+      "shares": 14,
+      "price": 81.63,
+      "score": 0.9052
+    },
+    {
+      "symbol": "NVDA",
+      "weight_pct": 0.84,
+      "dollars": 1144.0,
+      "shares": 8,
+      "price": 134.85,
+      "score": 0.9052
+    },
+    {
+      "symbol": "QCOM",
+      "weight_pct": 0.84,
+      "dollars": 1144.0,
+      "shares": 7,
+      "price": 158.28,
+      "score": 0.8811
+    }
+  ],
+  "held_data_missing": []
+}

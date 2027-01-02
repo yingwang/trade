@@ -1,0 +1,105 @@
+{
+  "features": [
+    {
+      "feature": "momentum",
+      "importance": 22.3236,
+      "importance_pct": 29.01
+    },
+    {
+      "feature": "high_proximity",
+      "importance": 7.6534,
+      "importance_pct": 9.95
+    },
+    {
+      "feature": "short_term_reversal",
+      "importance": 6.0603,
+      "importance_pct": 7.88
+    },
+    {
+      "feature": "vol_contraction",
+      "importance": 5.9922,
+      "importance_pct": 7.79
+    },
+    {
+      "feature": "trend_persistence",
+      "importance": 4.8469,
+      "importance_pct": 6.3
+    },
+    {
+      "feature": "rsi_14",
+      "importance": 3.7557,
+      "importance_pct": 4.88
+    },
+    {
+      "feature": "macd_line",
+      "importance": 3.3047,
+      "importance_pct": 4.29
+    },
+    {
+      "feature": "macd_signal",
+      "importance": 3.013,
+      "importance_pct": 3.92
+    },
+    {
+      "feature": "macd_histogram",
+      "importance": 2.8268,
+      "importance_pct": 3.67
+    },
+    {
+      "feature": "bb_width",
+      "importance": 2.7284,
+      "importance_pct": 3.55
+    },
+    {
+      "feature": "atr_proxy_14",
+      "importance": 2.7124,
+      "importance_pct": 3.52
+    },
+    {
+      "feature": "updown_bias_21",
+      "importance": 1.6652,
+      "importance_pct": 2.16
+    },
+    {
+      "feature": "ret_5d",
+      "importance": 1.6135,
+      "importance_pct": 2.1
+    },
+    {
+      "feature": "ret_10d",
+      "importance": 1.2987,
+      "importance_pct": 1.69
+    },
+    {
+      "feature": "ret_21d",
+      "importance": 1.2846,
+      "importance_pct": 1.67
+    },
+    {
+      "feature": "ret_63d",
+      "importance": 1.2514,
+      "importance_pct": 1.63
+    },
+    {
+      "feature": "vol_5d",
+      "importance": 1.2087,
+      "importance_pct": 1.57
+    },
+    {
+      "feature": "vol_10d",
+      "importance": 1.1832,
+      "importance_pct": 1.54
+    },
+    {
+      "feature": "vol_21d",
+      "importance": 1.117,
+      "importance_pct": 1.45
+    },
+    {
+      "feature": "vol_63d",
+      "importance": 1.1153,
+      "importance_pct": 1.45
+    }
+  ],
+  "updated_at": "2027-01-01 21:27 EST"
+}

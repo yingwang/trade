@@ -1,0 +1,1466 @@
+{
+  "source": "alpaca",
+  "account": {
+    "equity": 87181.17,
+    "cash": 3818.56,
+    "buying_power": 244129.43
+  },
+  "positions": [
+    {
+      "symbol": "ALB",
+      "qty": 39.0,
+      "side": "long",
+      "current_price": 84.76,
+      "market_value": 3305.64,
+      "avg_entry_price": 91.75,
+      "cost_basis": 3578.23,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -7.618,
+      "total_pl": -272.59
+    },
+    {
+      "symbol": "CIEN",
+      "qty": 13.0,
+      "side": "long",
+      "current_price": 278.01,
+      "market_value": 3614.13,
+      "avg_entry_price": 313.46,
+      "cost_basis": 4075.04,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -11.311,
+      "total_pl": -460.91
+    },
+    {
+      "symbol": "COHR",
+      "qty": 13.0,
+      "side": "long",
+      "current_price": 244.3,
+      "market_value": 3175.9,
+      "avg_entry_price": 200.87,
+      "cost_basis": 2611.31,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": 21.621,
+      "total_pl": 564.59
+    },
+    {
+      "symbol": "CPT",
+      "qty": 34.0,
+      "side": "long",
+      "current_price": 99.46,
+      "market_value": 3381.64,
+      "avg_entry_price": 100.01,
+      "cost_basis": 3400.34,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -0.55,
+      "total_pl": -18.7
+    },
+    {
+      "symbol": "CSCO",
+      "qty": 33.0,
+      "side": "long",
+      "current_price": 109.46,
+      "market_value": 3612.18,
+      "avg_entry_price": 107.92,
+      "cost_basis": 3561.4,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": 1.426,
+      "total_pl": 50.78
+    },
+    {
+      "symbol": "DDOG",
+      "qty": 18.0,
+      "side": "long",
+      "current_price": 186.54,
+      "market_value": 3357.72,
+      "avg_entry_price": 169.69,
+      "cost_basis": 3054.42,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": 9.93,
+      "total_pl": 303.3
+    },
+    {
+      "symbol": "DELL",
+      "qty": 9.0,
+      "side": "long",
+      "current_price": 355.17,
+      "market_value": 3196.53,
+      "avg_entry_price": 299.31,
+      "cost_basis": 2693.78,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": 18.663,
+      "total_pl": 502.75
+    },
+    {
+      "symbol": "DOW",
+      "qty": 123.0,
+      "side": "long",
+      "current_price": 29.44,
+      "market_value": 3621.12,
+      "avg_entry_price": 31.71,
+      "cost_basis": 3900.54,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -7.164,
+      "total_pl": -279.42
+    },
+    {
+      "symbol": "ECHO",
+      "qty": 34.0,
+      "side": "long",
+      "current_price": 90.59,
+      "market_value": 3080.06,
+      "avg_entry_price": 101.25,
+      "cost_basis": 3442.5,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -10.528,
+      "total_pl": -362.44
+    },
+    {
+      "symbol": "FLEX",
+      "qty": 44.0,
+      "side": "long",
+      "current_price": 73.98,
+      "market_value": 3255.12,
+      "avg_entry_price": 74.51,
+      "cost_basis": 3278.44,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -0.711,
+      "total_pl": -23.32
+    },
+    {
+      "symbol": "GLW",
+      "qty": 29.0,
+      "side": "long",
+      "current_price": 112.93,
+      "market_value": 3274.97,
+      "avg_entry_price": 123.66,
+      "cost_basis": 3586.14,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -8.677,
+      "total_pl": -311.17
+    },
+    {
+      "symbol": "HPE",
+      "qty": 75.0,
+      "side": "long",
+      "current_price": 46.22,
+      "market_value": 3466.5,
+      "avg_entry_price": 47.41,
+      "cost_basis": 3555.75,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -2.51,
+      "total_pl": -89.25
+    },
+    {
+      "symbol": "INTC",
+      "qty": 59.0,
+      "side": "long",
+      "current_price": 58.51,
+      "market_value": 3452.09,
+      "avg_entry_price": 83.5,
+      "cost_basis": 4926.73,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -29.931,
+      "total_pl": -1474.64
+    },
+    {
+      "symbol": "LITE",
+      "qty": 5.0,
+      "side": "long",
+      "current_price": 577.87,
+      "market_value": 2889.35,
+      "avg_entry_price": 714.53,
+      "cost_basis": 3572.67,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -19.126,
+      "total_pl": -683.32
+    },
+    {
+      "symbol": "MPC",
+      "qty": 9.0,
+      "side": "long",
+      "current_price": 376.21,
+      "market_value": 3385.89,
+      "avg_entry_price": 447.81,
+      "cost_basis": 4030.25,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -15.988,
+      "total_pl": -644.36
+    },
+    {
+      "symbol": "MRNA",
+      "qty": 15.0,
+      "side": "long",
+      "current_price": 253.34,
+      "market_value": 3800.1,
+      "avg_entry_price": 259.87,
+      "cost_basis": 3898.02,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -2.512,
+      "total_pl": -97.92
+    },
+    {
+      "symbol": "MU",
+      "qty": 4.0,
+      "side": "long",
+      "current_price": 727.08,
+      "market_value": 2908.32,
+      "avg_entry_price": 979.44,
+      "cost_basis": 3917.75,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -25.766,
+      "total_pl": -1009.43
+    },
+    {
+      "symbol": "NTAP",
+      "qty": 19.0,
+      "side": "long",
+      "current_price": 172.42,
+      "market_value": 3275.98,
+      "avg_entry_price": 163.62,
+      "cost_basis": 3108.78,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": 5.378,
+      "total_pl": 167.2
+    },
+    {
+      "symbol": "OKE",
+      "qty": 38.0,
+      "side": "long",
+      "current_price": 92.16,
+      "market_value": 3502.08,
+      "avg_entry_price": 92.97,
+      "cost_basis": 3532.86,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -0.871,
+      "total_pl": -30.78
+    },
+    {
+      "symbol": "PSX",
+      "qty": 13.0,
+      "side": "long",
+      "current_price": 251.83,
+      "market_value": 3273.79,
+      "avg_entry_price": 285.25,
+      "cost_basis": 3708.25,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -11.716,
+      "total_pl": -434.46
+    },
+    {
+      "symbol": "STX",
+      "qty": 6.0,
+      "side": "long",
+      "current_price": 543.12,
+      "market_value": 3258.72,
+      "avg_entry_price": 640.42,
+      "cost_basis": 3842.53,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -15.193,
+      "total_pl": -583.81
+    },
+    {
+      "symbol": "TER",
+      "qty": 14.0,
+      "side": "long",
+      "current_price": 235.6,
+      "market_value": 3298.4,
+      "avg_entry_price": 303.82,
+      "cost_basis": 4253.5,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -22.454,
+      "total_pl": -955.1
+    },
+    {
+      "symbol": "VLO",
+      "qty": 10.0,
+      "side": "long",
+      "current_price": 356.38,
+      "market_value": 3563.8,
+      "avg_entry_price": 412.85,
+      "cost_basis": 4128.45,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -13.677,
+      "total_pl": -564.65
+    },
+    {
+      "symbol": "VRT",
+      "qty": 17.0,
+      "side": "long",
+      "current_price": 191.54,
+      "market_value": 3256.18,
+      "avg_entry_price": 223.42,
+      "cost_basis": 3798.07,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -14.268,
+      "total_pl": -541.89
+    },
+    {
+      "symbol": "WDC",
+      "qty": 10.0,
+      "side": "long",
+      "current_price": 315.64,
+      "market_value": 3156.4,
+      "avg_entry_price": 339.92,
+      "cost_basis": 3399.24,
+      "today_pl_pct": 0.0,
+      "today_pl": 0.0,
+      "total_pl_pct": -7.144,
+      "total_pl": -242.84
+    }
+  ],
+  "portfolio_history": [
+    {
+      "date": "2026-10-22",
+      "equity": 92399.74,
+      "profit_loss": -2436.22
+    },
+    {
+      "date": "2026-10-23",
+      "equity": 93862.5,
+      "profit_loss": 1462.76
+    },
+    {
+      "date": "2026-10-26",
+      "equity": 95354.41,
+      "profit_loss": 1491.91
+    },
+    {
+      "date": "2026-10-27",
+      "equity": 96544.16,
+      "profit_loss": 1189.75
+    },
+    {
+      "date": "2026-10-28",
+      "equity": 97178.03,
+      "profit_loss": 633.87
+    },
+    {
+      "date": "2026-10-29",
+      "equity": 95368.31,
+      "profit_loss": -1809.72
+    },
+    {
+      "date": "2026-10-30",
+      "equity": 92531.99,
+      "profit_loss": -2836.32
+    },
+    {
+      "date": "2026-11-02",
+      "equity": 89666.01,
+      "profit_loss": -2865.98
+    },
+    {
+      "date": "2026-11-03",
+      "equity": 90486.46,
+      "profit_loss": 820.45
+    },
+    {
+      "date": "2026-11-04",
+      "equity": 87910.8,
+      "profit_loss": -2575.66
+    },
+    {
+      "date": "2026-11-05",
+      "equity": 80839.76,
+      "profit_loss": -7071.04
+    },
+    {
+      "date": "2026-11-06",
+      "equity": 81997.48,
+      "profit_loss": 1157.72
+    },
+    {
+      "date": "2026-11-09",
+      "equity": 86515.46,
+      "profit_loss": 4517.98
+    },
+    {
+      "date": "2026-11-10",
+      "equity": 85860.01,
+      "profit_loss": -655.45
+    },
+    {
+      "date": "2026-11-11",
+      "equity": 89312.91,
+      "profit_loss": 3452.9
+    },
+    {
+      "date": "2026-11-12",
+      "equity": 88740.9,
+      "profit_loss": -572.01
+    },
+    {
+      "date": "2026-11-13",
+      "equity": 87180.16,
+      "profit_loss": -1560.74
+    },
+    {
+      "date": "2026-11-16",
+      "equity": 83946.53,
+      "profit_loss": -3233.63
+    },
+    {
+      "date": "2026-11-17",
+      "equity": 83826.1,
+      "profit_loss": -120.43
+    },
+    {
+      "date": "2026-11-18",
+      "equity": 83424.16,
+      "profit_loss": -401.94
+    },
+    {
+      "date": "2026-11-19",
+      "equity": 82402.32,
+      "profit_loss": -1021.84
+    },
+    {
+      "date": "2026-11-20",
+      "equity": 77281.95,
+      "profit_loss": -5120.37
+    },
+    {
+      "date": "2026-11-23",
+      "equity": 82541.67,
+      "profit_loss": 5259.72
+    },
+    {
+      "date": "2026-11-24",
+      "equity": 79832.45,
+      "profit_loss": -2709.22
+    },
+    {
+      "date": "2026-11-25",
+      "equity": 79446.06,
+      "profit_loss": -386.39
+    },
+    {
+      "date": "2026-11-27",
+      "equity": 82535.88,
+      "profit_loss": 3089.82
+    },
+    {
+      "date": "2026-11-30",
+      "equity": 85647.85,
+      "profit_loss": 3111.97
+    },
+    {
+      "date": "2026-12-01",
+      "equity": 88973.19,
+      "profit_loss": 3325.34
+    },
+    {
+      "date": "2026-12-02",
+      "equity": 88588.81,
+      "profit_loss": -384.38
+    },
+    {
+      "date": "2026-12-03",
+      "equity": 89986.98,
+      "profit_loss": 1398.17
+    },
+    {
+      "date": "2026-12-04",
+      "equity": 87181.17,
+      "profit_loss": -2805.81
+    }
+  ],
+  "spy_history": [
+    {
+      "date": "2026-10-22",
+      "equity": 92399.74
+    },
+    {
+      "date": "2026-10-23",
+      "equity": 91917.15
+    },
+    {
+      "date": "2026-10-26",
+      "equity": 92570.27
+    },
+    {
+      "date": "2026-10-27",
+      "equity": 93089.14
+    },
+    {
+      "date": "2026-10-28",
+      "equity": 93409.66
+    },
+    {
+      "date": "2026-10-29",
+      "equity": 93052.86
+    },
+    {
+      "date": "2026-10-30",
+      "equity": 91403.12
+    },
+    {
+      "date": "2026-11-02",
+      "equity": 90965.29
+    },
+    {
+      "date": "2026-11-03",
+      "equity": 91237.42
+    },
+    {
+      "date": "2026-11-04",
+      "equity": 92744.44
+    },
+    {
+      "date": "2026-11-05",
+      "equity": 88655.17
+    },
+    {
+      "date": "2026-11-06",
+      "equity": 88932.14
+    },
+    {
+      "date": "2026-11-09",
+      "equity": 91036.65
+    },
+    {
+      "date": "2026-11-10",
+      "equity": 90701.62
+    },
+    {
+      "date": "2026-11-11",
+      "equity": 91897.8
+    },
+    {
+      "date": "2026-11-12",
+      "equity": 91572.45
+    },
+    {
+      "date": "2026-11-13",
+      "equity": 91239.84
+    },
+    {
+      "date": "2026-11-16",
+      "equity": 89495.77
+    },
+    {
+      "date": "2026-11-17",
+      "equity": 88587.44
+    },
+    {
+      "date": "2026-11-18",
+      "equity": 88316.52
+    },
+    {
+      "date": "2026-11-19",
+      "equity": 86583.33
+    },
+    {
+      "date": "2026-11-20",
+      "equity": 83431.41
+    },
+    {
+      "date": "2026-11-23",
+      "equity": 87359.81
+    },
+    {
+      "date": "2026-11-24",
+      "equity": 86935.29
+    },
+    {
+      "date": "2026-11-25",
+      "equity": 86683.72
+    },
+    {
+      "date": "2026-11-27",
+      "equity": 88089.14
+    },
+    {
+      "date": "2026-11-30",
+      "equity": 88645.5
+    },
+    {
+      "date": "2026-12-01",
+      "equity": 89386.91
+    },
+    {
+      "date": "2026-12-02",
+      "equity": 89363.93
+    },
+    {
+      "date": "2026-12-03",
+      "equity": 89402.64
+    },
+    {
+      "date": "2026-12-04",
+      "equity": 88060.11
+    }
+  ],
+  "rebalances": [
+    {
+      "date": "2026-12-03",
+      "portfolio_value": 89986.98,
+      "trades": [
+        {
+          "symbol": "VLO",
+          "side": "buy",
+          "quantity": 1.0,
+          "price": 354.34,
+          "filled_at": "2026-12-03T15:07:59.314084+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "HPE",
+          "side": "buy",
+          "quantity": 75.0,
+          "price": 47.41,
+          "filled_at": "2026-12-03T15:07:56.231127+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DOW",
+          "side": "buy",
+          "quantity": 18.0,
+          "price": 28.98,
+          "filled_at": "2026-12-03T15:07:52.634323+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CSCO",
+          "side": "buy",
+          "quantity": 33.0,
+          "price": 107.921213,
+          "filled_at": "2026-12-03T15:07:49.268506+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "WDC",
+          "side": "sell",
+          "quantity": 2.0,
+          "price": 328.0,
+          "filled_at": "2026-12-03T15:07:44.439062+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "SJM",
+          "side": "sell",
+          "quantity": 24.0,
+          "price": 130.380417,
+          "filled_at": "2026-12-03T15:07:41.792120+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LITE",
+          "side": "sell",
+          "quantity": 1.0,
+          "price": 618.73,
+          "filled_at": "2026-12-03T15:07:38.307655+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DLTR",
+          "side": "sell",
+          "quantity": 20.0,
+          "price": 145.75,
+          "filled_at": "2026-12-03T15:07:35.646083+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DELL",
+          "side": "sell",
+          "quantity": 1.0,
+          "price": 374.18,
+          "filled_at": "2026-12-03T15:07:32.810588+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "COHR",
+          "side": "sell",
+          "quantity": 2.0,
+          "price": 264.16,
+          "filled_at": "2026-12-03T15:07:29.890976+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "portfolio_value": 79832.45,
+      "trades": [
+        {
+          "symbol": "NTAP",
+          "side": "buy",
+          "quantity": 19.0,
+          "price": 163.62,
+          "filled_at": "2026-11-24T14:49:14.816232+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "MPC",
+          "side": "buy",
+          "quantity": 1.0,
+          "price": 354.6,
+          "filled_at": "2026-11-24T14:49:11.364792+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DELL",
+          "side": "buy",
+          "quantity": 10.0,
+          "price": 299.309,
+          "filled_at": "2026-11-24T14:49:07.825488+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DDOG",
+          "side": "buy",
+          "quantity": 18.0,
+          "price": 169.69,
+          "filled_at": "2026-11-24T14:49:04.038102+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ALB",
+          "side": "buy",
+          "quantity": 5.0,
+          "price": 81.886,
+          "filled_at": "2026-11-24T14:49:00.513911+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "TGT",
+          "side": "sell",
+          "quantity": 20.0,
+          "price": 173.88,
+          "filled_at": "2026-11-24T14:48:55.594922+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ROST",
+          "side": "sell",
+          "quantity": 14.0,
+          "price": 218.66,
+          "filled_at": "2026-11-24T14:48:51.367912+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "KEYS",
+          "side": "sell",
+          "quantity": 11.0,
+          "price": 277.82,
+          "filled_at": "2026-11-24T14:48:47.114376+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DLTR",
+          "side": "sell",
+          "quantity": 6.0,
+          "price": 153.41,
+          "filled_at": "2026-11-24T14:48:43.442190+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    },
+    {
+      "date": "2026-11-16",
+      "portfolio_value": 83946.53,
+      "trades": [
+        {
+          "symbol": "MRNA",
+          "side": "buy",
+          "quantity": 3.0,
+          "price": 216.94,
+          "filled_at": "2026-11-16T20:27:59.153272+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LITE",
+          "side": "buy",
+          "quantity": 1.0,
+          "price": 546.1,
+          "filled_at": "2026-11-16T20:27:55.644291+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "FLEX",
+          "side": "buy",
+          "quantity": 44.0,
+          "price": 74.51,
+          "filled_at": "2026-11-16T20:27:51.866710+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CIEN",
+          "side": "buy",
+          "quantity": 2.0,
+          "price": 258.27,
+          "filled_at": "2026-11-16T20:27:47.610552+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "SJM",
+          "side": "sell",
+          "quantity": 3.0,
+          "price": 135.61,
+          "filled_at": "2026-11-16T20:27:42.546788+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "OXY",
+          "side": "sell",
+          "quantity": 59.0,
+          "price": 57.6,
+          "filled_at": "2026-11-16T20:27:37.186978+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    },
+    {
+      "date": "2026-11-09",
+      "portfolio_value": 86515.46,
+      "trades": [
+        {
+          "symbol": "WDC",
+          "side": "buy",
+          "quantity": 2.0,
+          "price": 289.02,
+          "filled_at": "2026-11-09T20:48:25.004632+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "VRT",
+          "side": "buy",
+          "quantity": 2.0,
+          "price": 200.435,
+          "filled_at": "2026-11-09T20:48:20.563710+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "TER",
+          "side": "buy",
+          "quantity": 2.0,
+          "price": 246.89,
+          "filled_at": "2026-11-09T20:48:16.139804+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "MRNA",
+          "side": "buy",
+          "quantity": 12.0,
+          "price": 270.6,
+          "filled_at": "2026-11-09T20:48:11.079438+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ECHO",
+          "side": "buy",
+          "quantity": 34.0,
+          "price": 101.25,
+          "filled_at": "2026-11-09T20:48:03.718309+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CPT",
+          "side": "buy",
+          "quantity": 34.0,
+          "price": 100.01,
+          "filled_at": "2026-11-09T20:47:59.240051+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "TGT",
+          "side": "sell",
+          "quantity": 2.0,
+          "price": 166.36,
+          "filled_at": "2026-11-09T20:47:54.197026+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ROST",
+          "side": "sell",
+          "quantity": 2.0,
+          "price": 237.49,
+          "filled_at": "2026-11-09T20:47:50.521412+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LUV",
+          "side": "sell",
+          "quantity": 81.0,
+          "price": 46.221481,
+          "filled_at": "2026-11-09T20:47:46.488766+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "HPE",
+          "side": "sell",
+          "quantity": 69.0,
+          "price": 47.811015,
+          "filled_at": "2026-11-09T20:47:37.829974+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "COHR",
+          "side": "sell",
+          "quantity": 2.0,
+          "price": 226.2,
+          "filled_at": "2026-11-09T20:47:29.679641+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ANET",
+          "side": "sell",
+          "quantity": 21.0,
+          "price": 186.807143,
+          "filled_at": "2026-11-09T20:47:26.316517+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ALB",
+          "side": "sell",
+          "quantity": 6.0,
+          "price": 99.53,
+          "filled_at": "2026-11-09T20:47:20.289383+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    },
+    {
+      "date": "2026-11-02",
+      "portfolio_value": 89666.01,
+      "trades": [
+        {
+          "symbol": "VRT",
+          "side": "buy",
+          "quantity": 15.0,
+          "price": 226.48,
+          "filled_at": "2026-11-02T20:26:19.283001+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "VLO",
+          "side": "buy",
+          "quantity": 1.0,
+          "price": 385.71,
+          "filled_at": "2026-11-02T20:26:10.432996+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "STX",
+          "side": "buy",
+          "quantity": 1.0,
+          "price": 594.08,
+          "filled_at": "2026-11-02T20:26:07.339712+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "SJM",
+          "side": "buy",
+          "quantity": 27.0,
+          "price": 130.61,
+          "filled_at": "2026-11-02T20:26:03.921322+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "OKE",
+          "side": "buy",
+          "quantity": 38.0,
+          "price": 92.97,
+          "filled_at": "2026-11-02T20:26:00.033190+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LUV",
+          "side": "buy",
+          "quantity": 81.0,
+          "price": 43.974444,
+          "filled_at": "2026-11-02T20:25:55.819124+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LITE",
+          "side": "buy",
+          "quantity": 1.0,
+          "price": 691.1,
+          "filled_at": "2026-11-02T20:25:53.215585+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "INTC",
+          "side": "buy",
+          "quantity": 16.0,
+          "price": 60.240624,
+          "filled_at": "2026-11-02T20:25:50.395030+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "HPE",
+          "side": "buy",
+          "quantity": 69.0,
+          "price": 51.608551,
+          "filled_at": "2026-11-02T20:25:43.966364+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "GLW",
+          "side": "buy",
+          "quantity": 29.0,
+          "price": 123.66,
+          "filled_at": "2026-11-02T20:25:37.791965+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "COHR",
+          "side": "buy",
+          "quantity": 17.0,
+          "price": 200.898235,
+          "filled_at": "2026-11-02T20:25:34.044806+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "TGT",
+          "side": "sell",
+          "quantity": 2.0,
+          "price": 159.02,
+          "filled_at": "2026-11-02T20:25:27.954317+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "MPWR",
+          "side": "sell",
+          "quantity": 3.0,
+          "price": 1264.01,
+          "filled_at": "2026-11-02T20:25:24.210536+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LYB",
+          "side": "sell",
+          "quantity": 57.0,
+          "price": 66.6,
+          "filled_at": "2026-11-02T20:25:20.955217+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "GOOGL",
+          "side": "sell",
+          "quantity": 11.0,
+          "price": 282.321818,
+          "filled_at": "2026-11-02T20:25:18.110345+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DOW",
+          "side": "sell",
+          "quantity": 12.0,
+          "price": 34.09,
+          "filled_at": "2026-11-02T20:25:14.861862+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DLTR",
+          "side": "sell",
+          "quantity": 4.0,
+          "price": 138.39,
+          "filled_at": "2026-11-02T20:25:11.688697+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CNC",
+          "side": "sell",
+          "quantity": 53.0,
+          "price": 67.09,
+          "filled_at": "2026-11-02T20:25:08.896949+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CAT",
+          "side": "sell",
+          "quantity": 5.0,
+          "price": 613.43,
+          "filled_at": "2026-11-02T20:25:04.111377+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "BKR",
+          "side": "sell",
+          "quantity": 68.0,
+          "price": 53.72,
+          "filled_at": "2026-11-02T20:25:01.150847+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "AMZN",
+          "side": "sell",
+          "quantity": 15.0,
+          "price": 247.782,
+          "filled_at": "2026-11-02T20:24:58.117432+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    },
+    {
+      "date": "2026-10-26",
+      "portfolio_value": 95354.41,
+      "trades": [
+        {
+          "symbol": "KEYS",
+          "side": "sell",
+          "quantity": 1.0,
+          "price": 325.61,
+          "filled_at": "2026-10-26T16:52:55.325452+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    },
+    {
+      "date": "2026-10-23",
+      "portfolio_value": 93862.5,
+      "trades": [
+        {
+          "symbol": "WDC",
+          "side": "buy",
+          "quantity": 10.0,
+          "price": 352.65,
+          "filled_at": "2026-10-23T15:07:36.634259+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "VLO",
+          "side": "buy",
+          "quantity": 8.0,
+          "price": 423.55,
+          "filled_at": "2026-10-23T15:07:33.328093+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "TGT",
+          "side": "buy",
+          "quantity": 24.0,
+          "price": 153.7,
+          "filled_at": "2026-10-23T15:07:30.171043+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "TER",
+          "side": "buy",
+          "quantity": 12.0,
+          "price": 313.31,
+          "filled_at": "2026-10-23T15:07:25.763161+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "STX",
+          "side": "buy",
+          "quantity": 5.0,
+          "price": 649.69,
+          "filled_at": "2026-10-23T15:07:22.167945+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ROST",
+          "side": "buy",
+          "quantity": 16.0,
+          "price": 229.68,
+          "filled_at": "2026-10-23T15:07:18.793493+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "PSX",
+          "side": "buy",
+          "quantity": 13.0,
+          "price": 285.25,
+          "filled_at": "2026-10-23T15:07:14.369864+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "OXY",
+          "side": "buy",
+          "quantity": 59.0,
+          "price": 64.22,
+          "filled_at": "2026-10-23T15:07:11.812063+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "MPWR",
+          "side": "buy",
+          "quantity": 3.0,
+          "price": 1158.31,
+          "filled_at": "2026-10-23T15:07:08.669093+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "MPC",
+          "side": "buy",
+          "quantity": 8.0,
+          "price": 459.45625,
+          "filled_at": "2026-10-23T15:07:04.234932+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LYB",
+          "side": "buy",
+          "quantity": 57.0,
+          "price": 65.84,
+          "filled_at": "2026-10-23T15:06:59.461888+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "LITE",
+          "side": "buy",
+          "quantity": 4.0,
+          "price": 778.49,
+          "filled_at": "2026-10-23T15:06:57.042085+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "KEYS",
+          "side": "buy",
+          "quantity": 12.0,
+          "price": 315.46,
+          "filled_at": "2026-10-23T15:06:55.357092+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "GOOGL",
+          "side": "buy",
+          "quantity": 11.0,
+          "price": 323.651818,
+          "filled_at": "2026-10-23T15:06:52.985673+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DOW",
+          "side": "buy",
+          "quantity": 117.0,
+          "price": 32.18,
+          "filled_at": "2026-10-23T15:06:49.711342+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "DLTR",
+          "side": "buy",
+          "quantity": 30.0,
+          "price": 124.980333,
+          "filled_at": "2026-10-23T15:06:48.035183+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CNC",
+          "side": "buy",
+          "quantity": 53.0,
+          "price": 71.19,
+          "filled_at": "2026-10-23T15:06:44.388753+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CIEN",
+          "side": "buy",
+          "quantity": 11.0,
+          "price": 323.5,
+          "filled_at": "2026-10-23T15:06:40.496757+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CAT",
+          "side": "buy",
+          "quantity": 5.0,
+          "price": 687.09,
+          "filled_at": "2026-10-23T15:06:38.359713+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "BKR",
+          "side": "buy",
+          "quantity": 68.0,
+          "price": 55.453529,
+          "filled_at": "2026-10-23T15:06:37.280793+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ANET",
+          "side": "buy",
+          "quantity": 21.0,
+          "price": 175.347619,
+          "filled_at": "2026-10-23T15:06:35.205291+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "AMZN",
+          "side": "buy",
+          "quantity": 15.0,
+          "price": 249.060666,
+          "filled_at": "2026-10-23T15:06:32.819300+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "ALB",
+          "side": "buy",
+          "quantity": 40.0,
+          "price": 93.2,
+          "filled_at": "2026-10-23T15:06:29.820905+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "SNOW",
+          "side": "sell",
+          "quantity": 39.0,
+          "price": 320.1,
+          "filled_at": "2026-10-23T15:06:27.813562+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "PANW",
+          "side": "sell",
+          "quantity": 30.0,
+          "price": 377.011,
+          "filled_at": "2026-10-23T15:06:25.825334+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "MU",
+          "side": "sell",
+          "quantity": 6.0,
+          "price": 885.39,
+          "filled_at": "2026-10-23T15:06:21.842446+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "INTC",
+          "side": "sell",
+          "quantity": 64.0,
+          "price": 86.637188,
+          "filled_at": "2026-10-23T15:06:18.963061+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "CRWD",
+          "side": "sell",
+          "quantity": 41.0,
+          "price": 250.205366,
+          "filled_at": "2026-10-23T15:06:15.011498+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        },
+        {
+          "symbol": "AMD",
+          "side": "sell",
+          "quantity": 20.0,
+          "price": 519.5105,
+          "filled_at": "2026-10-23T15:06:10.918692+00:00",
+          "slippage_bps": 0,
+          "status": "filled"
+        }
+      ]
+    }
+  ],
+  "corporate_action_adjustments": {},
+  "equity_aligned": true,
+  "annual_risk_free_rate": 0.04
+}
